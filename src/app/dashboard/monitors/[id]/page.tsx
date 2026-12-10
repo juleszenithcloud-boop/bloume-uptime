@@ -10,6 +10,7 @@ import { Copy } from "lucide-react";
 import { Modal, toast } from "@/components/overlay";
 import { MonitorForm, type MonitorDTO } from "@/components/monitor-form";
 import { useT } from "@/components/lang";
+import { useReadOnly } from "@/components/role";
 
 type Detail = { monitor: MonitorDTO & { id: string; status: string; paused: boolean; pushToken: string; maintenanceUntil: number | null; lastError: string | null; lastLatency: number | null; sslExpiresAt: number | null };
   series: { ts: number; latency: number | null; up: boolean }[]; errors: { id: number; ts: number; code: number | null; error: string | null }[]; uptime: Record<string, number | null>;
@@ -18,6 +19,7 @@ type Detail = { monitor: MonitorDTO & { id: string; status: string; paused: bool
 
 export default function MonitorPage({ params }: { params: Promise<{ id: string }> }) {
   const t = useT();
+  const readOnly = useReadOnly();
   const { id } = use(params);
   const [range, setRange] = useState("24h");
   const { data: d, reload } = useApi<Detail>(`/api/monitors/${id}?range=${range}`, 10000);
@@ -33,8 +35,8 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
       <PageTitle title={m.name}>
         {m.type !== "push" && <Button variant="ghost" onClick={run}><Zap className="h-4 w-4" />{t("Test now")}</Button>}
         <Button variant="ghost" onClick={async () => { await api(`/api/monitors/${id}`, "PATCH", { paused: !m.paused }); reload(); }}>{m.paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}{m.paused ? t("Resume") : t("Pause")}</Button>
-        <Select className="w-auto" value="" onChange={async (e) => { const h = Number(e.target.value); if (e.target.value === "") return; await api(`/api/monitors/${id}`, "PATCH", { maintenanceUntil: h ? Date.now() + h * 3600000 : null }); toast(h ? t("Maintenance for {n}h", { n: h }) : t("Maintenance ended")); reload(); }}>
-          <option value="">{t("🛠 Maintenance…")}</option><option value="1">1 hour</option><option value="4">4 hours</option><option value="24">24 hours</option><option value="0">{t("End now")}</option></Select>
+        {!readOnly && <Select className="w-auto" value="" onChange={async (e) => { const h = Number(e.target.value); if (e.target.value === "") return; await api(`/api/monitors/${id}`, "PATCH", { maintenanceUntil: h ? Date.now() + h * 3600000 : null }); toast(h ? t("Maintenance for {n}h", { n: h }) : t("Maintenance ended")); reload(); }}>
+          <option value="">{t("🛠 Maintenance…")}</option><option value="1">1 hour</option><option value="4">4 hours</option><option value="24">24 hours</option><option value="0">{t("End now")}</option></Select>}
         <Button variant="ghost" title={t("Duplicate")} onClick={async () => { const { id: _i, ...rest } = m as unknown as Record<string, unknown>; void _i; const r = await api<{ id: string }>("/api/monitors", "POST", { ...rest, name: m.name + " (copy)" }); toast(t("Monitor duplicated")); router.push(`/dashboard/monitors/${r.id}`); }}><Copy className="h-4 w-4" /></Button>
         <Button variant="ghost" onClick={() => setEditing(!editing)}><Pencil className="h-4 w-4" />{t("Edit")}</Button>
         <Button variant="danger" onClick={async () => { if (confirm(t("Delete this monitor?"))) { await api(`/api/monitors/${id}`, "DELETE"); router.push("/dashboard/monitors"); } }}><Trash2 className="h-4 w-4" /></Button>

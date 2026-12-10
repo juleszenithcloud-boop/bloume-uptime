@@ -8,9 +8,9 @@ import { TemplateThumb } from "@/components/template-thumb";
 import { STATUS_TEMPLATES, autoGroups, type StatusTemplate } from "@/lib/templates";
 import { useT } from "@/components/lang";
 
-type P = { id: string; slug: string; title: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; domain: string };
+type P = { id: string; slug: string; title: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; domain: string; hasPassword?: boolean };
 type G = { name: string; monitorIds: string[] };
-type Form = { id?: string; title: string; slug: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; domain: string; groups: G[] };
+type Form = { id?: string; title: string; slug: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; domain: string; hasPassword?: boolean; accessPassword?: string; clearPassword?: boolean; groups: G[] };
 type Mon = { id: string; name: string; type: string };
 const move = <T,>(a: T[], i: number, d: number) => { const b = [...a]; const j = i + d; if (j < 0 || j >= b.length) return b; [b[i], b[j]] = [b[j], b[i]]; return b; };
 const THEMES = [["dark", "Dark"], ["midnight", "Midnight"], ["light", "Light"]], LAYOUTS = [["classic", "Classic"], ["compact", "Compact"], ["cards", "Cards"]];
@@ -49,6 +49,8 @@ export default function StatusPages() {
         </div>
         <TemplateThumb theme={f.theme as "dark"} layout={f.layout} accent={f.accent} />
         <Label>{t("Custom domain")}<Input value={f.domain ?? ""} onChange={(e) => setF({ ...f, domain: e.target.value })} placeholder="status.example.com" /></Label>
+        <Label>{t("Access password (private page)")}<Input type="password" autoComplete="new-password" value={f.accessPassword ?? ""} onChange={(e) => setF({ ...f, accessPassword: e.target.value, clearPassword: false })} placeholder={f.hasPassword ? t("Password set — type a new one to change it") : t("Leave empty for a public page")} /></Label>
+        {f.hasPassword && !f.accessPassword && <label className="flex items-center gap-2 text-sm text-mute"><input type="checkbox" checked={!!f.clearPassword} onChange={(e) => setF({ ...f, clearPassword: e.target.checked })} />{t("Remove the password (make the page public)")}</label>}
         <Label>{t("Footer text")}<Input value={f.footer ?? ""} onChange={(e) => setF({ ...f, footer: e.target.value })} placeholder="© Acme Inc. · contact@acme.com" /></Label>
         <details className="text-sm text-mute"><summary className="cursor-pointer">{t("Custom CSS (advanced)")}</summary><Textarea className="mt-2" rows={4} value={f.customCss ?? ""} onChange={(e) => setF({ ...f, customCss: e.target.value })} placeholder="h1 { letter-spacing: .05em }" /></details>
         <label className="flex items-center gap-2 text-sm text-mute"><input type="checkbox" checked={f.isHome} onChange={(e) => setF({ ...f, isHome: e.target.checked })} />{t("Use as home page (")}<code>/</code>)</label>
@@ -77,8 +79,8 @@ export default function StatusPages() {
           <TemplateThumb theme={p.theme as "dark"} layout={p.layout} accent={p.accent} />
           <div className="mt-3 flex items-center justify-between"><div><div className="font-medium text-fg">{p.title}</div><div className="text-xs text-mute">/status/{p.slug}{p.isHome ? ` · ${t("home page")}` : ""}</div></div>
             <div className="flex gap-1.5">
-              <Button variant="ghost" title={t("Copy link")} onClick={() => { navigator.clipboard.writeText(url(p.slug)); toast(t("Link copied")); }}><Copy className="h-4 w-4" /></Button>
-              <a href={`/status/${p.slug}`} target="_blank"><Button variant="ghost" title={t("Open")}><ExternalLink className="h-4 w-4" /></Button></a>
+              <Button safe variant="ghost" title={t("Copy link")} onClick={() => { navigator.clipboard.writeText(url(p.slug)); toast(t("Link copied")); }}><Copy className="h-4 w-4" /></Button>
+              <a href={`/status/${p.slug}`} target="_blank"><Button safe variant="ghost" title={t("Open")}><ExternalLink className="h-4 w-4" /></Button></a>
               <Button variant="ghost" onClick={() => edit(p.id)}>{t("Edit")}</Button>
               <Button variant="danger" onClick={async () => { if (confirm(t("Delete this page?"))) { await api(`/api/status-pages/${p.id}`, "DELETE"); toast(t("Page deleted")); reload(); } }}><Trash2 className="h-4 w-4" /></Button></div></div>
         </Card>))}

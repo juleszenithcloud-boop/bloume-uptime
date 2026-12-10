@@ -7,4 +7,4 @@ export const DELETE = withAuth<{ id: string }>(async (_r, { params }) => {
   if (!u) return err("Session required", 403);
   await db.delete(sessions).where(and(eq(sessions.id, (await params).id), eq(sessions.userId, u.id)));
   return json({ ok: true });
-});
+}, { self: true });

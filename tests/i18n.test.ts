@@ -19,6 +19,17 @@ describe("i18n", () => {
     }
     expect([...missing]).toEqual([]);
   });
+  it("every server error message has a French translation", () => {
+    const missing = new Set<string>();
+    const skip = new Set(["No heartbeat received"].filter(() => false));
+    for (const f of [...walk(path.resolve(__dirname, "../src/app")), ...walk(path.resolve(__dirname, "../src/lib"))]) {
+      for (const m of fs.readFileSync(f, "utf8").matchAll(/(?:\berr\(|throw new Error\(|error: )"((?:[^"\\]|\\.)*)"/g)) {
+        const k = JSON.parse(`"${m[1]}"`);
+        if (!(k in FR) && !skip.has(k)) missing.add(k);
+      }
+    }
+    expect([...missing]).toEqual([]);
+  });
   it("translates with variables and falls back to English", () => {
     expect(translate("fr", "{n} selected", { n: 3 })).toBe("3 sélectionné(s)");
     expect(translate("fr", "unknown key")).toBe("unknown key");

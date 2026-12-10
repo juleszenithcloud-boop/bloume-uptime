@@ -63,6 +63,7 @@ Single process · Next.js 15 + SQLite · no Redis, no external worker · English
 - **HTTP extras:** forbidden keyword, basic auth, self-signed certificates, redirect control.
 - **Security:** TOTP 2FA, session management, audit log, admin / viewer roles.
 - **Visitors:** email subscriptions to incidents (uses your first email channel's SMTP), RSS, per-monitor badge, embeddable widget.
+- **More checks:** DNS records, JSON path assertions, tags. **Private status pages** (password), maintenance calendar (ICS), Uptime Kuma import.
 - **Reports:** SLA CSV, weekly email digest.
 - **Custom domain:** point a domain to the app and set it on a status page (the `/` route serves that page for that host).
 - **i18n:** English and French (auto-detected, switch in the sidebar).
@@ -105,7 +106,7 @@ Admin endpoints accept a session cookie or `Authorization: Bearer bu_live_…`.
 - Heartbeat: `GET|POST /api/push/:token` (`?status=down&msg=…` to report failure)
 - `GET /api/export`, `POST /api/import`, `GET /api/backup`, `GET /api/metrics` (Prometheus), `GET|PUT /api/settings`, `GET /api/system`
 - `GET|POST /api/maintenance`, `DELETE /api/maintenance/:id`, `GET /api/reports/sla?month=YYYY-MM`, `GET|POST /api/users`, `GET /api/audit`, `GET|DELETE /api/sessions`
-- Public: `GET /api/public/badge/monitor/:id` (SVG), `GET /api/public/widget/:slug` (JS), `POST /api/public/subscribe`, `GET /api/public/status/:slug/feed` (RSS), `GET /api/public/status/:slug`, `GET /api/public/badge/:slug` (SVG), `GET /api/health`
+- Public: `GET /api/public/status/:slug/ics` (maintenance calendar), `POST /api/public/unlock`, `GET /api/public/badge/monitor/:id` (SVG), `GET /api/public/widget/:slug` (JS), `POST /api/public/subscribe`, `GET /api/public/status/:slug/feed` (RSS), `GET /api/public/status/:slug`, `GET /api/public/badge/:slug` (SVG), `GET /api/health`
 
 Webhook signature: header `X-Bloume-Signature: sha256=<hex HMAC-SHA256 of body>`.
 

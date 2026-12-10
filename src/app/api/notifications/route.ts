@@ -4,7 +4,7 @@ import { db, channels } from "@/db";
 import { json, err, body, withAuth } from "@/lib/api";
 export const dynamic = "force-dynamic";
 const TYPES = ["discord", "slack", "webhook", "email", "telegram", "ntfy"];
-export const GET = withAuth(async () => json(await db.select().from(channels).orderBy(desc(channels.createdAt))));
+export const GET = withAuth(async () => json(await db.select().from(channels).orderBy(desc(channels.createdAt))), { admin: true });
 export const POST = withAuth(async (req: NextRequest) => {
   const b = await body<{ name?: string; type?: string; config?: Record<string, string>; events?: string[] }>(req);
   if (!b.name || !TYPES.includes(String(b.type))) return err("Invalid name or type");

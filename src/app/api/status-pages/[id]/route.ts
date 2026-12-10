@@ -10,7 +10,8 @@ export const GET = withAuth<P>(async (_r, { params }) => {
   if (!p) return err("Not found", 404);
   const groups = await db.select().from(statusGroups).where(eq(statusGroups.pageId, p.id)).orderBy(asc(statusGroups.position));
   const links = groups.length ? await db.select().from(statusGroupMonitors).where(inArray(statusGroupMonitors.groupId, groups.map((g) => g.id))).orderBy(asc(statusGroupMonitors.position)) : [];
-  return json({ ...p, groups: groups.map((g) => ({ name: g.name, monitorIds: links.filter((l) => l.groupId === g.id).map((l) => l.monitorId) })) });
+  const { accessPassword, ...safe } = p;
+  return json({ ...safe, hasPassword: !!accessPassword, groups: groups.map((g) => ({ name: g.name, monitorIds: links.filter((l) => l.groupId === g.id).map((l) => l.monitorId) })) });
 });
 export const PUT = withAuth<P>(async (req: NextRequest, { params }) => {
   try { return json(await savePage((await params).id, await body(req))); } catch (e) { return err((e as Error).message); }

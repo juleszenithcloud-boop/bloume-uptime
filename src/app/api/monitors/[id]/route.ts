@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { desc } from "drizzle-orm";
 import { db, monitors, events } from "@/db";
-import { json, err, body, withAuth } from "@/lib/api";
+import { json, err, body, withAuth, callerIsAdmin } from "@/lib/api";
 import { parseMonitorInput } from "@/lib/monitor-input";
 import { dailyBars, latencySeries, latencyStats, recentErrors, uptimeFor } from "@/lib/stats";
 export const dynamic = "force-dynamic";
@@ -13,8 +13,9 @@ export const GET = withAuth<P>(async (req: NextRequest, { params }) => {
   if (!m) return err("Not found", 404);
   const range = req.nextUrl.searchParams.get("range") ?? "24h";
   const hours = range === "30d" ? 720 : range === "7d" ? 168 : 24;
+  const admin = await callerIsAdmin(req);
   return json({
-    monitor: m, series: await latencySeries(id, hours), stats: await latencyStats(id, hours), bars: (await dailyBars([id], 90))[id], errors: await recentErrors(id), events: await db.select().from(events).where(eq(events.monitorId, id)).orderBy(desc(events.ts)).limit(15),
+    monitor: admin ? m : { ...m, basicAuth: "", headers: "{}", body: "", pushToken: "" }, series: await latencySeries(id, hours), stats: await latencyStats(id, hours), bars: (await dailyBars([id], 90))[id], errors: await recentErrors(id), events: await db.select().from(events).where(eq(events.monitorId, id)).orderBy(desc(events.ts)).limit(15),
     uptime: { "24h": await uptimeFor(id, 1), "7d": await uptimeFor(id, 7), "30d": await uptimeFor(id, 30), "90d": await uptimeFor(id, 90) },
   });
 });

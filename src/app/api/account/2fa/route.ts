@@ -6,7 +6,7 @@ import { getSessionUser, verifyPassword } from "@/lib/auth";
 import { json, err, body, withAuth } from "@/lib/api";
 import { generateSecret, otpauthUrl, verifyTotp } from "@/lib/totp";
 export const dynamic = "force-dynamic";
-export const GET = withAuth(async () => { const u = await getSessionUser(); return json({ enabled: !!u?.totpEnabled }); });
+export const GET = withAuth(async () => { const u = await getSessionUser(); return json({ enabled: !!u?.totpEnabled }); }, { self: true });
 export const POST = withAuth(async (req: NextRequest) => {
   const u = await getSessionUser();
   if (!u) return err("Session required", 403);
@@ -29,4 +29,4 @@ export const POST = withAuth(async (req: NextRequest) => {
     return json({ ok: true });
   }
   return err("Unknown action");
-});
+}, { self: true });

@@ -4,7 +4,8 @@ export function parseMonitorInput(b: Record<string, unknown>, partial = false) {
   const o: Record<string, unknown> = {};
   const str = (k: string) => { if (b[k] !== undefined) o[k] = String(b[k]).trim(); };
   const num = (k: string, lo: number, hi: number) => { if (b[k] !== undefined && b[k] !== null && b[k] !== "") o[k] = Math.min(hi, Math.max(lo, Math.round(Number(b[k])) || lo)); };
-  str("badKeyword"); str("basicAuth");
+  str("badKeyword"); str("basicAuth"); str("jsonPath"); str("jsonExpected");
+  if (b.tags !== undefined) o.tags = String(b.tags).split(",").map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 8).join(",");
   if (b.insecure !== undefined) o.insecure = Boolean(b.insecure);
   if (b.followRedirects !== undefined) o.followRedirects = Boolean(b.followRedirects);
   num("failThreshold", 1, 10); num("slowMs", 0, 600000);
@@ -22,10 +23,10 @@ export function parseMonitorInput(b: Record<string, unknown>, partial = false) {
   if (b.paused !== undefined) o.paused = Boolean(b.paused);
   if (!partial) {
     if (!o.name) throw new Error("Name is required");
-    if (!["http", "tcp", "ping", "push"].includes(String(o.type))) throw new Error("Invalid type");
+    if (!["http", "tcp", "ping", "push", "dns"].includes(String(o.type))) throw new Error("Invalid type");
     if (o.type !== "push" && !o.target) throw new Error("Target is required");
     if (o.type === "tcp" && !o.port) throw new Error("Port is required for TCP");
-    if (o.method && !["GET", "HEAD", "POST"].includes(String(o.method))) throw new Error("Invalid method");
+    if (o.type === "http" && o.method && !["GET", "HEAD", "POST"].includes(String(o.method))) throw new Error("Invalid method");
   }
   return o;
 }

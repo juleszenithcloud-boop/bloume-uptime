@@ -9,6 +9,7 @@ export const MONITOR_PRESETS: MonitorPreset[] = [
   { id: "postgres", name: "PostgreSQL", emoji: "🐘", desc: "TCP 5432", values: { type: "tcp", target: "", port: 5432, name: "PostgreSQL" } },
   { id: "mysql", name: "MySQL", emoji: "🐬", desc: "TCP 3306", values: { type: "tcp", target: "", port: 3306, name: "MySQL" } },
   { id: "ping", name: "Ping", emoji: "📡", desc: "ICMP (TCP fallback)", values: { type: "ping", target: "", name: "Server ping" } },
+  { id: "dns", name: "DNS record", emoji: "🧭", desc: "A / MX / TXT / NS resolution", values: { type: "dns", target: "", method: "A", name: "DNS" } },
   { id: "cron", name: "Cron / Heartbeat", emoji: "💓", desc: "Your script pings us", values: { type: "push", name: "Nightly job", intervalSec: 3600 } },
 ];
 

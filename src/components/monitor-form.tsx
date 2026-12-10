@@ -6,8 +6,8 @@ import { useT } from "@/components/lang";
 
 export type MonitorDTO = { id?: string; name: string; type: string; target: string; port: number | null; method: string; headers: string; body: string;
   expectedStatus: string; keyword: string; intervalSec: number; timeoutMs: number; retries: number;
-  failThreshold: number; slowMs: number; insecure: boolean; badKeyword: string; basicAuth: string; followRedirects: boolean };
-export const EMPTY: MonitorDTO = { name: "", type: "http", target: "https://", port: null, method: "GET", headers: "{}", body: "", expectedStatus: "200-299", keyword: "", intervalSec: 60, timeoutMs: 10000, retries: 1, failThreshold: 1, slowMs: 0, insecure: false, badKeyword: "", basicAuth: "", followRedirects: true };
+  failThreshold: number; slowMs: number; insecure: boolean; badKeyword: string; basicAuth: string; followRedirects: boolean; tags: string; jsonPath: string; jsonExpected: string };
+export const EMPTY: MonitorDTO = { name: "", type: "http", target: "https://", port: null, method: "GET", headers: "{}", body: "", expectedStatus: "200-299", keyword: "", intervalSec: 60, timeoutMs: 10000, retries: 1, failThreshold: 1, slowMs: 0, insecure: false, badKeyword: "", basicAuth: "", followRedirects: true, tags: "", jsonPath: "", jsonExpected: "" };
 
 export function MonitorForm({ initial, onDone, onCancel }: { initial: MonitorDTO; onDone: () => void; onCancel: () => void }) {
   const t = useT();
@@ -22,10 +22,13 @@ export function MonitorForm({ initial, onDone, onCancel }: { initial: MonitorDTO
   return (
     <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
       <Label className="sm:col-span-2">{t("Name")}<Input required value={m.name} onChange={(e) => set("name", e.target.value)} /></Label>
-      <Label>{t("Type")}<Select value={m.type} onChange={(e) => set("type", e.target.value)}>
-        <option value="http">{t("HTTP(S)")}</option><option value="tcp">{t("TCP port")}</option><option value="ping">{t("Ping (ICMP)")}</option><option value="push">{t("Heartbeat (push)")}</option></Select></Label>
+      <Label>{t("Type")}<Select value={m.type} onChange={(e) => setM((p) => ({ ...p, type: e.target.value, method: e.target.value === "dns" ? "A" : "GET" }))}>
+        <option value="http">{t("HTTP(S)")}</option><option value="tcp">{t("TCP port")}</option><option value="ping">{t("Ping (ICMP)")}</option><option value="push">{t("Heartbeat (push)")}</option><option value="dns">{t("DNS record")}</option></Select></Label>
       {m.type !== "push" && <Label>{m.type === "http" ? t("URL") : t("Host")}<Input required value={m.target} onChange={(e) => set("target", e.target.value)} placeholder={m.type === "http" ? "https://example.com" : "example.com"} /></Label>}
       {(m.type === "tcp" || m.type === "ping") && <Label>{t("Port")}{m.type === "ping" ? ` ${t("(TCP fallback, optional)")}` : ""}<Input type="number" required={m.type === "tcp"} value={m.port ?? ""} onChange={(e) => set("port", e.target.value ? Number(e.target.value) : null)} /></Label>}
+      {m.type === "dns" && <>
+        <Label>{t("Record type")}<Select value={m.method} onChange={(e) => set("method", e.target.value)}>{["A", "AAAA", "CNAME", "MX", "TXT", "NS"].map((r) => <option key={r}>{r}</option>)}</Select></Label>
+        <Label>{t("Expected value (contains)")}<Input value={m.keyword} onChange={(e) => set("keyword", e.target.value)} placeholder="203.0.113.10" /></Label></>}
       {m.type === "http" && <>
         <Label>{t("Method")}<Select value={m.method} onChange={(e) => set("method", e.target.value)}><option>{t("GET")}</option><option>{t("HEAD")}</option><option>{t("POST")}</option></Select></Label>
         <Label>{t("Expected status")}<Input value={m.expectedStatus} onChange={(e) => set("expectedStatus", e.target.value)} placeholder="200-299" /></Label>
@@ -44,13 +47,16 @@ export function MonitorForm({ initial, onDone, onCancel }: { initial: MonitorDTO
           <Label>{t("Consecutive failures before DOWN")}<Input type="number" min={1} max={10} value={m.failThreshold} onChange={(e) => set("failThreshold", Number(e.target.value))} /></Label>
           <Label>{t("Slow threshold (ms, 0 = off)")}<Input type="number" min={0} value={m.slowMs} onChange={(e) => set("slowMs", Number(e.target.value))} /></Label>
           {m.type === "http" && <>
+            <Label>{t("JSON path (e.g. data.status)")}<Input value={m.jsonPath} onChange={(e) => set("jsonPath", e.target.value)} /></Label>
+            <Label>{t("Expected JSON value")}<Input value={m.jsonExpected} onChange={(e) => set("jsonExpected", e.target.value)} placeholder="ok" /></Label>
             <Label>{t("Forbidden keyword (DOWN if found)")}<Input value={m.badKeyword} onChange={(e) => set("badKeyword", e.target.value)} /></Label>
             <Label>{t("Basic auth (user:password)")}<Input type="password" autoComplete="off" value={m.basicAuth} onChange={(e) => set("basicAuth", e.target.value)} /></Label>
             <label className="flex items-center gap-2 text-mute"><input type="checkbox" checked={m.insecure} onChange={(e) => set("insecure", e.target.checked)} />{t("Accept invalid / self-signed certificate")}</label>
             <label className="flex items-center gap-2 text-mute"><input type="checkbox" checked={m.followRedirects} onChange={(e) => set("followRedirects", e.target.checked)} />{t("Follow redirects")}</label></>}
         </div></details>}
+      <Label className="sm:col-span-2">{t("Tags (comma-separated)")}<Input value={m.tags} onChange={(e) => set("tags", e.target.value)} placeholder="prod, eu, database" /></Label>
       {error && <p className="text-sm text-bad sm:col-span-2">{error}</p>}
-      <div className="flex gap-2 sm:col-span-2"><Button>{t("Save")}</Button><Button type="button" variant="ghost" onClick={onCancel}>{t("Cancel")}</Button></div>
+      <div className="flex gap-2 sm:col-span-2"><Button>{t("Save")}</Button><Button safe type="button" variant="ghost" onClick={onCancel}>{t("Cancel")}</Button></div>
     </form>
   );
 }

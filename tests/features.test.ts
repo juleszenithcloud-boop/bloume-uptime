@@ -86,3 +86,36 @@ describe("subscriptions (double opt-in)", () => {
     expect((await db.select().from(subscribers).where(eq(subscribers.token, "tok123")))[0].confirmed).toBe(true);
   });
 });
+
+import { jsonAssert, jsonGet } from "@/lib/checks";
+import { kumaToMonitors } from "@/lib/portability";
+import { parseMonitorInput } from "@/lib/monitor-input";
+describe("v1.3 checks & import", () => {
+  it("JSON assertions read dotted/indexed paths", () => {
+    const body = JSON.stringify({ status: "ok", data: { items: [{ state: "ready" }], n: 3 } });
+    expect(jsonGet(JSON.parse(body), "data.items[0].state")).toBe("ready");
+    expect(jsonAssert(body, "status", "ok")).toBe(true);
+    expect(jsonAssert(body, "data.n", "3")).toBe(true);
+    expect(jsonAssert(body, "data.n", "4")).toBe(false);
+    expect(jsonAssert(body, "data.missing", "")).toBe(false);
+    expect(jsonAssert(body, "data.items", "")).toBe(true);
+    expect(jsonAssert("not json", "a", "")).toBe(false);
+  });
+  it("converts an Uptime Kuma backup", () => {
+    const out = kumaToMonitors([
+      { id: 1, name: "Site", type: "http", url: "https://a.io", interval: 60, maxretries: 2, accepted_statuscodes: ["200-299"], ignoreTls: true },
+      { id: 2, name: "Game", type: "port", hostname: "play.a.io", port: 25565, interval: 30 },
+      { id: 3, name: "KW", type: "keyword", url: "https://b.io", keyword: "hello" },
+      { id: 4, name: "Unsupported", type: "docker" },
+    ]);
+    expect(out).toHaveLength(3);
+    expect(out[0]).toMatchObject({ type: "http", insecure: true, retries: 2 });
+    expect(out[1]).toMatchObject({ type: "tcp", port: 25565 });
+    expect(out[2]).toMatchObject({ keyword: "hello" });
+    expect(() => parseMonitorInput(out[1])).not.toThrow();
+  });
+  it("accepts DNS monitors and normalises tags", () => {
+    const v = parseMonitorInput({ name: "d", type: "dns", target: "example.com", method: "mx", tags: " Prod, EU ,, db " });
+    expect(v).toMatchObject({ type: "dns", method: "MX", tags: "prod,eu,db" });
+  });
+});

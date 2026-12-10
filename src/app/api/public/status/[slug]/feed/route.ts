@@ -1,8 +1,10 @@
 import { getStatusPageData } from "@/lib/stats";
+import { canViewPage } from "@/lib/pageaccess";
 export const dynamic = "force-dynamic";
 const x = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  if (!(await canViewPage(slug))) return new Response("Unauthorized", { status: 401 });
   const d = await getStatusPageData(slug);
   if (!d) return new Response("Not found", { status: 404 });
   const base = new URL(req.url).origin;

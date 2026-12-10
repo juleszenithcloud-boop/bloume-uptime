@@ -5,12 +5,14 @@ import { Button, Card, EmptyState, Input, Label, PageTitle, Select, Textarea } f
 import { api, useApi } from "@/components/client-api";
 import { Modal, toast } from "@/components/overlay";
 import { useT } from "@/components/lang";
+import { useReadOnly } from "@/components/role";
 
 type I = { id: string; title: string; impact: string; status: string; createdAt: number; updates: { id: string; status: string; message: string; createdAt: number }[] };
 const FLOW = ["investigating", "identified", "monitoring", "resolved"];
 const TONE: Record<string, string> = { minor: "text-warn", major: "text-orange-400", critical: "text-bad", maintenance: "text-accent" };
 export default function Incidents() {
   const t = useT();
+  const readOnly = useReadOnly();
   const { data, reload } = useApi<I[]>("/api/incidents", 10000);
   const [f, setF] = useState({ title: "", impact: "minor", message: "" });
   const [err, setErr] = useState("");
@@ -32,11 +34,11 @@ export default function Incidents() {
         <Card key={i.id} className="mb-3 p-5">
           <div className="flex items-center justify-between"><h3 className="font-medium text-fg">{i.title}</h3><span className="text-xs uppercase"><b className={TONE[i.impact]}>{t(i.impact)}</b> <span className="text-mute">· {t(i.status)}</span></span></div>
           <ul className="my-3 space-y-1.5 border-l border-line pl-4 text-sm">{i.updates.map((x) => <li key={x.id}><b className="capitalize">{t(x.status)}</b> <span className="text-xs text-mute">{new Date(x.createdAt).toLocaleString()}</span><div className="text-mute">{x.message}</div></li>)}</ul>
-          {i.status !== "resolved" && <div className="flex flex-wrap gap-2">
+          {i.status !== "resolved" && !readOnly && <div className="flex flex-wrap gap-2">
             <Select className="w-auto" value={u.status} onChange={(e) => setUpd({ ...upd, [i.id]: { ...u, status: e.target.value } })}>{FLOW.map((s) => <option key={s} value={s}>{t(s)}</option>)}</Select>
             <Input className="min-w-48 flex-1" placeholder={t("Update message")} value={u.message} onChange={(e) => setUpd({ ...upd, [i.id]: { ...u, message: e.target.value } })} />
             <Button variant="ghost" onClick={async () => { await api(`/api/incidents/${i.id}`, "PATCH", u); toast(t("Update posted")); reload(); }}>{t("Post update")}</Button></div>}
-          <button className="mt-3 text-xs text-mute hover:text-bad" onClick={async () => { if (confirm(t("Delete incident?"))) { await api(`/api/incidents/${i.id}`, "DELETE"); reload(); } }}>{t("Delete")}</button>
+          {!readOnly && <button className="mt-3 text-xs text-mute hover:text-bad" onClick={async () => { if (confirm(t("Delete incident?"))) { await api(`/api/incidents/${i.id}`, "DELETE"); reload(); } }}>{t("Delete")}</button>}
         </Card>); })}
     </>
   );

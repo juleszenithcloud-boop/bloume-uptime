@@ -14,4 +14,4 @@ export const PUT = withAuth(async (req: NextRequest) => {
   if (!Object.keys(set).length) return err("Nothing to change");
   await db.update(users).set(set).where(eq(users.id, u.id));
   return json({ ok: true });
-});
+}, { self: true });

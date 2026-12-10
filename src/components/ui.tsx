@@ -1,5 +1,6 @@
 "use client";
 import { useT } from "./lang";
+import { useReadOnly } from "./role";
 import { cn } from "@/lib/cn";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 
@@ -15,7 +16,9 @@ const variants = {
   ghost: "border border-line text-fg hover:bg-panel2",
   danger: "border border-bad/40 text-bad hover:bg-bad/10",
 };
-export function Button({ variant = "primary", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof variants }) {
+export function Button({ variant = "primary", className, safe, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof variants; safe?: boolean }) {
+  const readOnly = useReadOnly();
+  if (readOnly && !safe) return null; // viewers get a read-only UI; the API enforces it too
   return <button {...p} className={cn("inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:opacity-50", variants[variant], className)} />;
 }
 export const Card = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => (

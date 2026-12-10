@@ -5,6 +5,8 @@ import { StatusDot } from "./ui";
 import { cn } from "@/lib/cn";
 import { AutoRefresh } from "./auto-refresh";
 import { SubscribeForm } from "./subscribe-form";
+import { UnlockForm } from "./unlock-form";
+import { canViewPage, pageTitle } from "@/lib/pageaccess";
 import { getT } from "@/lib/i18n-server";
 
 const BANNER = {
@@ -42,6 +44,7 @@ function MonitorBlock({ m, layout, t }: { m: Mon; layout: string; t: (k: string)
 
 export async function StatusView({ slug }: { slug: string }) {
   const t = await getT();
+  if (!(await canViewPage(slug))) return <UnlockForm slug={slug} title={await pageTitle(slug)} />;
   const d = await getStatusPageData(slug);
   if (!d) return null;
   const b = BANNER[d.overall];

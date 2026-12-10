@@ -1,6 +1,7 @@
 import net from "node:net";
 import tls from "node:tls";
 import { spawn } from "node:child_process";
+import dns from "node:dns/promises";
 import { Agent } from "undici";
 import { matchStatus, parseHeaders } from "./utils";
 
@@ -9,7 +10,7 @@ const insecureAgent = new Agent({ connect: { rejectUnauthorized: false } });
 export type CheckInput = {
   type: string; target: string; port: number | null; method: string; headers: string; body: string;
   expectedStatus: string; keyword: string; timeoutMs: number;
-  badKeyword?: string; basicAuth?: string; insecure?: boolean; followRedirects?: boolean;
+  badKeyword?: string; jsonPath?: string; jsonExpected?: string; basicAuth?: string; insecure?: boolean; followRedirects?: boolean;
 };
 export type CheckResult = { up: boolean; latency: number | null; code?: number; error?: string; sslExpiresAt?: number };
 
@@ -55,12 +56,14 @@ export async function httpCheck(i: CheckInput): Promise<CheckResult> {
       ...(i.insecure ? { dispatcher: insecureAgent } : {}),
     } as RequestInit);
     let text = "";
-    if ((i.keyword || i.badKeyword) && method !== "HEAD") text = await r.text(); else await r.body?.cancel();
+    if ((i.keyword || i.badKeyword || i.jsonPath) && method !== "HEAD") text = await r.text(); else await r.body?.cancel();
     const latency = Date.now() - start;
     if (!matchStatus(r.status, i.expectedStatus)) {
       res = { up: false, latency, code: r.status, error: `Unexpected status ${r.status} (expected ${i.expectedStatus})` };
     } else if (i.badKeyword && text.includes(i.badKeyword)) {
       res = { up: false, latency, code: r.status, error: `Forbidden keyword "${i.badKeyword}" found` };
+    } else if (i.jsonPath && !jsonAssert(text, i.jsonPath, i.jsonExpected ?? "")) {
+      res = { up: false, latency, code: r.status, error: `JSON assertion failed (${i.jsonPath}${i.jsonExpected ? ` = ${i.jsonExpected}` : ""})` };
     } else if (i.keyword && !text.includes(i.keyword)) {
       res = { up: false, latency, code: r.status, error: `Keyword "${i.keyword}" not found` };
     } else res = { up: true, latency, code: r.status };
@@ -73,6 +76,36 @@ export async function httpCheck(i: CheckInput): Promise<CheckResult> {
     res.sslExpiresAt = await sslExpiry(url.hostname, Number(url.port) || 443, Math.min(i.timeoutMs, 5000));
   }
   return res;
+}
+
+/** Read a dotted path like `data.items[0].status` from a JSON string and compare it (string equality; empty expected = must exist). */
+export function jsonGet(obj: unknown, path: string): unknown {
+  let cur: unknown = obj;
+  for (const part of path.replace(/\[(\d+)\]/g, ".$1").split(".").filter(Boolean)) {
+    if (cur == null || typeof cur !== "object") return undefined;
+    cur = (cur as Record<string, unknown>)[part];
+  }
+  return cur;
+}
+export function jsonAssert(text: string, path: string, expected: string): boolean {
+  try {
+    const v = jsonGet(JSON.parse(text), path);
+    return expected === "" ? v !== undefined && v !== null : String(v) === expected;
+  } catch { return false; }
+}
+
+export async function dnsCheck(host: string, recordType: string, expected: string, timeoutMs: number): Promise<CheckResult> {
+  const start = Date.now();
+  const resolver = new dns.Resolver({ timeout: timeoutMs, tries: 1 });
+  try {
+    const rt = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"].includes(recordType) ? recordType : "A";
+    const recs = (await resolver.resolve(host, rt as "A")) as unknown[];
+    const flat = recs.map((r) => (typeof r === "string" ? r : Array.isArray(r) ? r.join("") : (r as { exchange?: string }).exchange ?? JSON.stringify(r)));
+    const latency = Date.now() - start;
+    if (!flat.length) return { up: false, latency, error: "No DNS records" };
+    if (expected && !flat.some((x) => x.includes(expected))) return { up: false, latency, error: `DNS ${rt} does not contain "${expected}" (got ${flat.slice(0, 3).join(", ")})` };
+    return { up: true, latency };
+  } catch (e) { return { up: false, latency: null, error: `DNS error: ${(e as Error).message}` }; }
 }
 
 const HOST_RE = /^[a-zA-Z0-9.\-:_\[\]]+$/;
@@ -110,6 +143,7 @@ export async function runCheck(i: CheckInput): Promise<CheckResult> {
   switch (i.type) {
     case "http": return httpCheck(i);
     case "tcp": return i.port ? tcpCheck(i.target, i.port, i.timeoutMs) : { up: false, latency: null, error: "Port required" };
+    case "dns": return dnsCheck(i.target, i.method, i.keyword, i.timeoutMs);
     case "ping": return pingCheck(i.target, i.timeoutMs, i.port);
     default: return { up: false, latency: null, error: `Unsupported type ${i.type}` };
   }

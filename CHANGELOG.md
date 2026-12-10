@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+- New monitor checks: **DNS record** (A/AAAA/CNAME/MX/TXT/NS with expected value) and **JSON assertions** (`data.status` = `ok`) on HTTP monitors. Monitor **tags** with search.
+- **Password-protected status pages** (JSON, RSS, ICS and badges are protected too), **calendar (ICS) feed** of scheduled maintenance.
+- **Uptime Kuma import** (v1 backup `monitorList`) via Settings → Import config.
+- Security: viewers can no longer read secrets — DB backup, config export, notification channels, API keys are admin-only; push tokens, basic-auth credentials and headers are hidden from viewers. Viewer UI hides write actions.
+- API error messages are translated (FR/EN).
+
 ## 1.2.0
 - Alerting: per-channel event filters, repeat reminders while down, "N consecutive failures before DOWN", slow threshold ("degraded" status).
 - HTTP checks: forbidden keyword, basic auth, accept self-signed certificates, follow-redirect toggle.

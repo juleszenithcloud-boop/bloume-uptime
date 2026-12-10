@@ -9,7 +9,7 @@ type Ctx<P> = { params: Promise<P> };
 type Handler<P> = (req: NextRequest, ctx: Ctx<P>) => Promise<Response> | Response;
 
 /** Wrap an admin API route: session cookie (with same-origin check on mutations) or Bearer API key. */
-export function withAuth<P = Record<string, never>>(h: Handler<P>, opts: { admin?: boolean } = {}): Handler<P> {
+export function withAuth<P = Record<string, never>>(h: Handler<P>, opts: { admin?: boolean; self?: boolean } = {}): Handler<P> {
   return async (req, ctx) => {
     const mutating = req.method !== "GET" && req.method !== "HEAD";
     let actor = "api-key";
@@ -23,7 +23,7 @@ export function withAuth<P = Record<string, never>>(h: Handler<P>, opts: { admin
       if (mutating) {
         const origin = req.headers.get("origin");
         if (origin && new URL(origin).host !== req.headers.get("host")) return err("Bad origin", 403);
-        if (u.role !== "admin") return err("Read-only account", 403);
+        if (u.role !== "admin" && !opts.self) return err("Read-only account", 403);
       }
       if (opts.admin && u.role !== "admin") return err("Admin only", 403);
     }
@@ -39,4 +39,10 @@ export function withAuth<P = Record<string, never>>(h: Handler<P>, opts: { admin
 
 export async function body<T = Record<string, unknown>>(req: NextRequest): Promise<T> {
   try { return (await req.json()) as T; } catch { return {} as T; }
+}
+
+/** API keys and admin sessions may see secrets (credentials, tokens); viewers may not. */
+export async function callerIsAdmin(req: NextRequest): Promise<boolean> {
+  if (req.headers.get("authorization")) return true;
+  return (await getSessionUser())?.role === "admin";
 }

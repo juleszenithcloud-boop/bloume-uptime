@@ -1,8 +1,9 @@
 import { eq, ne } from "drizzle-orm";
 import { db, getSqlite, statusPages, statusGroups, statusGroupMonitors } from "@/db";
+import bcrypt from "bcryptjs";
 import { slugify } from "./utils";
 
-type Input = { title?: string; slug?: string; description?: string; logoUrl?: string; domain?: string; footer?: string; customCss?: string; theme?: string; layout?: string; accent?: string; isHome?: boolean; groups?: { name: string; monitorIds: string[] }[] };
+type Input = { title?: string; slug?: string; description?: string; logoUrl?: string; domain?: string; accessPassword?: string; clearPassword?: boolean; footer?: string; customCss?: string; theme?: string; layout?: string; accent?: string; isHome?: boolean; groups?: { name: string; monitorIds: string[] }[] };
 
 export async function savePage(id: string | null, b: Input) {
   const title = String(b.title ?? "").trim();
@@ -15,12 +16,13 @@ export async function savePage(id: string | null, b: Input) {
     theme: ["dark", "light", "midnight"].includes(String(b.theme)) ? String(b.theme) : "dark",
     layout: ["classic", "compact", "cards"].includes(String(b.layout)) ? String(b.layout) : "classic",
     accent: /^#[0-9a-fA-F]{6}$/.test(String(b.accent)) ? String(b.accent) : "#7c83ff", isHome: Boolean(b.isHome) };
+  const access = b.accessPassword ? { accessPassword: await bcrypt.hash(String(b.accessPassword), 10) } : b.clearPassword ? { accessPassword: "" } : {};
   return getSqlite().transaction(() => {
     let pageId = id;
     if (id) {
-      const r = db.update(statusPages).set(values).where(eq(statusPages.id, id)).returning().get();
+      const r = db.update(statusPages).set({ ...values, ...access }).where(eq(statusPages.id, id)).returning().get();
       if (!r) throw new Error("Not found");
-    } else pageId = db.insert(statusPages).values(values).returning().get().id;
+    } else pageId = db.insert(statusPages).values({ ...values, ...access }).returning().get().id;
     if (values.isHome) db.update(statusPages).set({ isHome: false }).where(ne(statusPages.id, pageId!)).run();
     if (b.groups) {
       db.delete(statusGroups).where(eq(statusGroups.pageId, pageId!)).run();
@@ -29,6 +31,8 @@ export async function savePage(id: string | null, b: Input) {
         g.monitorIds.forEach((mid, mi) => db.insert(statusGroupMonitors).values({ groupId: gr.id, monitorId: mid, position: mi }).run());
       });
     }
-    return db.select().from(statusPages).where(eq(statusPages.id, pageId!)).get();
+    const row = db.select().from(statusPages).where(eq(statusPages.id, pageId!)).get()!;
+    const { accessPassword, ...safe } = row;
+    return { ...safe, hasPassword: !!accessPassword };
   })();
 }

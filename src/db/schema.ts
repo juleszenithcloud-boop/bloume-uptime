@@ -26,7 +26,7 @@ export const monitors = sqliteTable("monitors", {
   pushToken: text("push_token").notNull().$defaultFn(() => crypto.randomUUID().replace(/-/g, "")),
   status: text("status").notNull().default("pending"), lastCheckAt: integer("last_check_at"), lastLatency: integer("last_latency"),
   lastError: text("last_error"), sslExpiresAt: integer("ssl_expires_at"), statusChangedAt: integer("status_changed_at"),
-  maintenanceUntil: integer("maintenance_until"),
+  maintenanceUntil: integer("maintenance_until"), tags: text("tags").notNull().default(""), jsonPath: text("json_path").notNull().default(""), jsonExpected: text("json_expected").notNull().default(""),
   failThreshold: integer("fail_threshold").notNull().default(1), failCount: integer("fail_count").notNull().default(0), slowMs: integer("slow_ms").notNull().default(0),
   insecure: integer("insecure", { mode: "boolean" }).notNull().default(false), badKeyword: text("bad_keyword").notNull().default(""),
   basicAuth: text("basic_auth").notNull().default(""), followRedirects: integer("follow_redirects", { mode: "boolean" }).notNull().default(true),
@@ -47,7 +47,7 @@ export const statusPages = sqliteTable("status_pages", {
   id: id(), slug: text("slug").notNull().unique(), title: text("title").notNull(), description: text("description").notNull().default(""),
   logoUrl: text("logo_url").notNull().default(""),
   theme: text("theme").notNull().default("dark"), layout: text("layout").notNull().default("classic"), accent: text("accent").notNull().default("#7c83ff"),
-  domain: text("domain").notNull().default(""), footer: text("footer").notNull().default(""), customCss: text("custom_css").notNull().default(""), isHome: integer("is_home", { mode: "boolean" }).notNull().default(false),
+  domain: text("domain").notNull().default(""), accessPassword: text("access_password").notNull().default(""), footer: text("footer").notNull().default(""), customCss: text("custom_css").notNull().default(""), isHome: integer("is_home", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at").notNull().$defaultFn(now),
 });
 export const statusGroups = sqliteTable("status_groups", {

@@ -4,7 +4,7 @@ import { db, apiKeys } from "@/db";
 import { json, err, body, withAuth } from "@/lib/api";
 import { generateApiKey } from "@/lib/utils";
 export const dynamic = "force-dynamic";
-export const GET = withAuth(async () => json(await db.select({ id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix, createdAt: apiKeys.createdAt, lastUsedAt: apiKeys.lastUsedAt }).from(apiKeys).orderBy(desc(apiKeys.createdAt))));
+export const GET = withAuth(async () => json(await db.select({ id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix, createdAt: apiKeys.createdAt, lastUsedAt: apiKeys.lastUsedAt }).from(apiKeys).orderBy(desc(apiKeys.createdAt))), { admin: true });
 export const POST = withAuth(async (req: NextRequest) => {
   const b = await body<{ name?: string }>(req);
   const name = String(b.name ?? "").trim();

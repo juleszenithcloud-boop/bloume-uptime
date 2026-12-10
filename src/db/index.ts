@@ -43,6 +43,10 @@ function init() {
   addCol("users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0");
   addCol("sessions", "created_at", "INTEGER NOT NULL DEFAULT 0");
   addCol("subscribers", "confirmed", "INTEGER NOT NULL DEFAULT 0");
+  addCol("monitors", "tags", "TEXT NOT NULL DEFAULT ''");
+  addCol("monitors", "json_path", "TEXT NOT NULL DEFAULT ''");
+  addCol("monitors", "json_expected", "TEXT NOT NULL DEFAULT ''");
+  addCol("status_pages", "access_password", "TEXT NOT NULL DEFAULT ''");
   addCol("sessions", "ua", "TEXT NOT NULL DEFAULT ''");
   return { sqlite, db: drizzle(sqlite, { schema }) };
 }

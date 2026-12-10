@@ -16,7 +16,7 @@ export function AuthForm({ mode }: { mode: "setup" | "login" }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try { await api(mode === "setup" ? "/api/setup" : "/api/auth/login", "POST", { email, password, code }); window.location.href = "/dashboard"; }
-    catch (er) { const m = (er as Error).message; if (/two-factor/i.test(m)) setNeedCode(true); setError(m.includes("required") ? "" : m); setBusy(false); }
+    catch (er) { const m = (er as Error).message; if (/two-factor|deux facteurs/i.test(m)) setNeedCode(true); setError(/required|requis/i.test(m) ? "" : m); setBusy(false); }
   }
   return (
     <main className="flex min-h-screen items-center justify-center p-4">

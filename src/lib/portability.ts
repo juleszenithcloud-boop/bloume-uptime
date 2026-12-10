@@ -3,7 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { parseMonitorInput } from "./monitor-input";
 import { savePage } from "./pages";
 
-export const VERSION = "1.2.0";
+export const VERSION = "1.3.0";
 
 export async function exportAll() {
   const ms = await db.select().from(monitors);
@@ -28,7 +28,29 @@ export async function exportAll() {
 
 type Dump = { monitors?: Record<string, unknown>[]; statusPages?: (Record<string, unknown> & { groups?: { name: string; monitors: string[] }[]; slug?: string })[] };
 
-export async function importAll(d: Dump) {
+type Kuma = Record<string, unknown>;
+/** Best-effort conversion of an Uptime Kuma (v1) backup `monitorList` into our monitor format. */
+export function kumaToMonitors(list: Kuma[]) {
+  const out: Record<string, unknown>[] = [];
+  for (const k of list) {
+    const kind = String(k.type ?? "");
+    const base: Record<string, unknown> = { ref: String(k.id ?? ""), name: String(k.name ?? "Imported"), intervalSec: Math.max(20, Number(k.interval) || 60), retries: Math.min(5, Number(k.maxretries) || 0),
+      timeoutMs: Math.max(1000, Math.round((Number(k.timeout) || 10) * 1000)), paused: k.active === false || k.active === 0 };
+    if (kind === "http" || kind === "keyword" || kind === "json-query") {
+      Object.assign(base, { type: "http", target: String(k.url ?? ""), method: ["GET", "HEAD", "POST"].includes(String(k.method)) ? String(k.method) : "GET", keyword: kind === "keyword" ? String(k.keyword ?? "") : "",
+        expectedStatus: Array.isArray(k.accepted_statuscodes) ? (k.accepted_statuscodes as string[]).join(",") : "200-299", insecure: !!k.ignoreTls, followRedirects: Number(k.maxredirects ?? 10) > 0 });
+    } else if (kind === "port") Object.assign(base, { type: "tcp", target: String(k.hostname ?? ""), port: Number(k.port) || 80 });
+    else if (kind === "ping") Object.assign(base, { type: "ping", target: String(k.hostname ?? "") });
+    else if (kind === "push") Object.assign(base, { type: "push" });
+    else if (kind === "dns") Object.assign(base, { type: "dns", target: String(k.hostname ?? ""), method: String(k.dns_resolve_type ?? "A"), keyword: "" });
+    else continue;
+    out.push(base);
+  }
+  return out;
+}
+
+export async function importAll(d: Dump & { monitorList?: Kuma[] }) {
+  if (Array.isArray(d.monitorList)) d = { monitors: kumaToMonitors(d.monitorList) };
   const map = new Map<string, string>();
   let nm = 0, np = 0;
   for (const m of d.monitors ?? []) {
