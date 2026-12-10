@@ -128,6 +128,7 @@ export function cleanup(days = Number(process.env.DATA_RETENTION_DAYS) || 90) {
 
 export function startEngine() {
   if (g.__buEngine) return;
+  if (process.env.BU_DISABLE_ENGINE === "true") { console.log("[bloume-uptime] monitor engine disabled (BU_DISABLE_ENGINE=true)"); return; }
   g.__buEngine = { timer: setInterval(() => { tick().catch((e) => console.error("[engine] tick", e)); }, 5000), running: new Set(), sslAlert: new Map(), reminders: new Map(), lastClean: 0 };
   g.__buEngine.timer.unref?.();
   setTimeout(() => tick().catch(() => {}), 1500);

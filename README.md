@@ -1,6 +1,52 @@
+<div align="center">
+
 # Bloume Uptime
 
-Open-source uptime monitoring and public status pages. Dark-first, single process (Next.js 15 + SQLite) — no Redis, no external worker.
+**Open-source uptime monitoring and beautiful public status pages.**
+Single process · Next.js 15 + SQLite · no Redis, no external worker · English & French
+
+<img src="docs/images/dashboard-overview.png" alt="Bloume Uptime dashboard" width="860">
+
+</div>
+
+## Screenshots
+
+> All screenshots use **simulated data** for a fictional company ("Nimbus"). Regenerate them with `scripts/demo/` (see below).
+
+### Public status pages — 5 templates, 3 themes, 3 layouts
+<table>
+<tr>
+<td width="50%"><img src="docs/images/status-light-cards.png" alt="Light cards status page"><br><sub><b>Light · Cards</b> — scheduled maintenance, incidents, 90-day bars</sub></td>
+<td width="50%"><img src="docs/images/status-dark-classic.png" alt="Dark classic status page"><br><sub><b>Dark · Classic</b> — pinned incident timeline</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/status-midnight-compact.png" alt="Midnight compact status page"><br><sub><b>Midnight · Compact</b> — game servers</sub></td>
+<td><img src="docs/images/status-mobile.png" alt="Mobile status page" width="260"><br><sub><b>Mobile</b> — fully responsive</sub></td>
+</tr>
+</table>
+
+### Dashboard
+<table>
+<tr>
+<td width="50%"><img src="docs/images/monitor-detail.png" alt="Monitor detail"><br><sub>Latency chart, 90-day uptime, p95, status history</sub></td>
+<td width="50%"><img src="docs/images/dashboard-monitors.png" alt="Monitors list"><br><sub>Monitors with sparklines, filters, bulk actions</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/new-monitor-presets.png" alt="Monitor presets"><br><sub>One-click presets: website, Minecraft, SSH, databases, cron heartbeat…</sub></td>
+<td><img src="docs/images/status-page-templates.png" alt="Status page templates"><br><sub>Status page templates</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/dashboard-incidents.png" alt="Incidents"><br><sub>Incidents with timeline updates</sub></td>
+<td><img src="docs/images/dashboard-notifications.png" alt="Notifications"><br><sub>Discord, Slack, Telegram, ntfy, email, signed webhooks</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/dashboard-security.png" alt="Security"><br><sub>2FA, sessions, users & roles, audit log</sub></td>
+<td><img src="docs/images/command-palette.png" alt="Command palette"><br><sub>Command palette (Ctrl+K)</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/dashboard-fr.png" alt="French interface"><br><sub>Fully bilingual: the interface switches between English and French</sub></td>
+</tr>
+</table>
 
 ## Features
 - **Monitors:** HTTP(S) (method, headers, expected status, keyword, SSL expiry < 14d alert, timeout, retries), TCP port, Ping (ICMP with TCP fallback in containers), Heartbeat/Push.
@@ -74,3 +120,17 @@ Webhook signature: header `X-Bloume-Signature: sha256=<hex HMAC-SHA256 of body>`
 
 ### Email subscriptions
 Set `PUBLIC_URL` and add an Email (SMTP) notification channel; subscribers receive incident updates through it. MIT licensed.
+
+## Regenerate the screenshots
+The demo database is filled with simulated data (fictional company, fake endpoints):
+```bash
+npm i --no-save puppeteer-core
+# 1) create the schema once, then stop the app
+DATABASE_PATH=./demo.db PORT=3200 npm start      # open /api/health, then Ctrl+C
+# 2) seed + run with the scheduler disabled so seeded statuses stay
+DATABASE_PATH=./demo.db node scripts/demo/seed-demo.mjs
+DATABASE_PATH=./demo.db PORT=3200 BU_DISABLE_ENGINE=true npm start
+# 3) capture (point CHROME to a Chrome/Chromium binary)
+BASE=http://localhost:3200 CHROME=/usr/bin/google-chrome node scripts/demo/screenshots.mjs
+```
+Demo login: `demo@nimbus.dev` / `demo-password-123` (only exists in the demo database).

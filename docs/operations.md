@@ -9,6 +9,7 @@
 | `DATABASE_PATH` | `./data/bloume-uptime.db` | SQLite file |
 | `DATA_RETENTION_DAYS` | `90` | Raw checks and daily stats older than this are deleted |
 | `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
+| `BU_DISABLE_ENGINE` | `false` | `true` stops the check scheduler (demo data / read-only copies) |
 | `PUBLIC_URL` | `http://localhost:3000` | Used in subscriber emails |
 
 ## Backups
