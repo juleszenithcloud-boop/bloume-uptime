@@ -81,7 +81,7 @@ export const events = sqliteTable("events", {
 });
 export const auditLog = sqliteTable("audit_log", { id: integer("id").primaryKey({ autoIncrement: true }), ts: integer("ts").notNull(), actor: text("actor").notNull(), action: text("action").notNull(), detail: text("detail").notNull().default("") });
 export const maintenances = sqliteTable("maintenances", { id: id(), title: text("title").notNull(), startsAt: integer("starts_at").notNull(), endsAt: integer("ends_at").notNull(), monitorIds: text("monitor_ids").notNull().default("[]"), createdAt: integer("created_at").notNull().$defaultFn(now) });
-export const subscribers = sqliteTable("subscribers", { id: id(), email: text("email").notNull(), pageId: text("page_id").notNull().references(() => statusPages.id, { onDelete: "cascade" }), token: text("token").notNull(), createdAt: integer("created_at").notNull().$defaultFn(now) });
+export const subscribers = sqliteTable("subscribers", { id: id(), email: text("email").notNull(), pageId: text("page_id").notNull().references(() => statusPages.id, { onDelete: "cascade" }), token: text("token").notNull(), confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false), createdAt: integer("created_at").notNull().$defaultFn(now) });
 export const settings = sqliteTable("settings", { key: text("key").primaryKey(), value: text("value").notNull() });
 
 export const MIGRATION = `
@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, monitor
 CREATE INDEX IF NOT EXISTS idx_events_m_ts ON events(monitor_id, ts);
 CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS maintenances (id TEXT PRIMARY KEY, title TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, monitor_ids TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS subscribers (id TEXT PRIMARY KEY, email TEXT NOT NULL, page_id TEXT NOT NULL REFERENCES status_pages(id) ON DELETE CASCADE, token TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE(email, page_id));
+CREATE TABLE IF NOT EXISTS subscribers (id TEXT PRIMARY KEY, email TEXT NOT NULL, page_id TEXT NOT NULL REFERENCES status_pages(id) ON DELETE CASCADE, token TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(email, page_id));
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notification_channels (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}',
  enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);

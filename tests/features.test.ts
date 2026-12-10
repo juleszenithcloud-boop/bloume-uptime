@@ -74,3 +74,15 @@ describe("maintenance windows & reports", () => {
     expect(() => monthRange("2026-13x")).toThrow();
   });
 });
+
+import { subscribers } from "@/db";
+import { GET as confirmRoute } from "@/app/api/public/confirm/route";
+describe("subscriptions (double opt-in)", () => {
+  it("stays unconfirmed until the token link is opened", async () => {
+    const p = await savePage(null, { title: "Subs", slug: "subs" });
+    await db.insert(subscribers).values({ email: "a@b.co", pageId: p!.id, token: "tok123" });
+    expect((await db.select().from(subscribers).where(eq(subscribers.token, "tok123")))[0].confirmed).toBe(false);
+    await confirmRoute(new Request("http://x/api/public/confirm?token=tok123"));
+    expect((await db.select().from(subscribers).where(eq(subscribers.token, "tok123")))[0].confirmed).toBe(true);
+  });
+});

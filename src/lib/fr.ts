@@ -324,7 +324,6 @@ export const FR_DICT: Record<string, string> = {
  "Follow redirects": "Suivre les redirections",
  "In progress until": "En cours jusqu'au",
  "Scheduled": "Planifiée",
- "Subscribed — you will receive incident updates by email.": "Abonné — vous recevrez les mises à jour d'incidents par e-mail.",
  "Your email for incident updates": "Votre e-mail pour les mises à jour d'incidents",
  "Subscribe": "S'abonner",
  "Never": "Jamais",
@@ -345,5 +344,6 @@ export const FR_DICT: Record<string, string> = {
  "Session revoked": "Session révoquée",
  "Other sessions signed out": "Autres sessions déconnectées",
  "User created": "Utilisateur créé",
- "User deleted": "Utilisateur supprimé"
+ "User deleted": "Utilisateur supprimé",
+ "Check your inbox to confirm your subscription.": "Vérifiez votre boîte mail pour confirmer votre abonnement."
 };

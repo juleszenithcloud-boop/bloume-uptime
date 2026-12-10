@@ -10,6 +10,7 @@ export async function sendMail(cfg: Record<string, string>, to: string, subject:
   const t = nodemailer.createTransport({ host: cfg.host, port: Number(cfg.port) || 587, secure: cfg.secure === "true" || cfg.port === "465", auth: cfg.user ? { user: cfg.user, pass: cfg.pass } : undefined });
   await t.sendMail({ from: cfg.from, to, subject, text });
 }
+export const publicBase = () => (process.env.PUBLIC_URL || "http://localhost:3000").replace(/\/$/, "");
 const base = () => (process.env.PUBLIC_URL || "http://localhost:3000").replace(/\/$/, "");
 
 /** Email every subscriber of the page(s) concerned by an incident. Best effort, never throws. */
@@ -22,7 +23,7 @@ export async function notifyIncidentSubscribers(incidentId: string) {
     const ups = db.select().from(incidentUpdates).where(eq(incidentUpdates.incidentId, incidentId)).all().sort((a, b) => b.createdAt - a.createdAt);
     const pages = inc.pageId ? db.select().from(statusPages).where(eq(statusPages.id, inc.pageId)).all() : db.select().from(statusPages).all();
     if (!pages.length) return;
-    const subs = db.select().from(subscribers).where(inArray(subscribers.pageId, pages.map((p) => p.id))).all();
+    const subs = db.select().from(subscribers).where(inArray(subscribers.pageId, pages.map((p) => p.id))).all().filter((s) => s.confirmed);
     for (const s of subs) {
       const p = pages.find((x) => x.id === s.pageId)!;
       await sendMail(cfg, s.email, `[${p.title}] ${inc.title}`,

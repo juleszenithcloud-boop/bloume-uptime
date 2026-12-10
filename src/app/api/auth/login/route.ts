@@ -8,8 +8,9 @@ import { audit } from "@/lib/audit";
 export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for") ?? "local";
-  if (!rateLimit("login:" + ip)) return err("Too many attempts, retry in a minute", 429);
   const b = await body<{ email?: string; password?: string; code?: string }>(req);
+  // x-forwarded-for can be spoofed when the app is not behind a trusted proxy, so also limit per account and globally.
+  if (!rateLimit("login:" + ip) || !rateLimit("login-email:" + String(b.email ?? "").trim().toLowerCase(), 8) || !rateLimit("login-global", 120)) return err("Too many attempts, retry in a minute", 429);
   const [u] = await db.select().from(users).where(eq(users.email, String(b.email ?? "").trim().toLowerCase()));
   if (!u || !(await verifyPassword(String(b.password ?? ""), u.passwordHash))) { audit(String(b.email ?? "?"), "login failed", ip); return err("Invalid credentials", 401); }
   if (u.totpEnabled && u.totpSecret) {

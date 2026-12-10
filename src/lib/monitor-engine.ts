@@ -1,6 +1,6 @@
 import { eq, lt } from "drizzle-orm";
 import { and, isNull } from "drizzle-orm";
-import { db, getSqlite, monitors, checks, dailyStats, events, incidents, incidentUpdates } from "@/db";
+import { db, getSqlite, monitors, checks, dailyStats, events, auditLog, incidents, incidentUpdates } from "@/db";
 import { getSetting } from "./settings";
 import { notifyIncidentSubscribers } from "./subscribers";
 import { runCheck, type CheckResult } from "./checks";
@@ -62,6 +62,7 @@ function handleTransition(m: Monitor, r: CheckResult, status: string, now: numbe
   }
 }
 
+const MAX_CONCURRENT = 25;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Run a check with retries (anti false-positive) and persist the result. */
@@ -102,6 +103,7 @@ async function tick() {
       continue;
     }
     if (!due) continue;
+    if (eng.running.size >= MAX_CONCURRENT) break; // checked again on the next tick
     eng.running.add(m.id);
     checkMonitor(m).catch((e) => console.error("[engine]", m.name, e)).finally(() => eng.running.delete(m.id));
   }
@@ -124,6 +126,8 @@ export function cleanup(days = Number(process.env.DATA_RETENTION_DAYS) || 90) {
   const cutoff = Date.now() - days * 86400000;
   db.delete(checks).where(lt(checks.ts, cutoff)).run();
   db.delete(dailyStats).where(lt(dailyStats.day, dayKey(cutoff))).run();
+  db.delete(events).where(lt(events.ts, cutoff)).run();
+  db.delete(auditLog).where(lt(auditLog.ts, cutoff)).run();
 }
 
 export function startEngine() {

@@ -42,6 +42,7 @@ function init() {
   addCol("users", "totp_secret", "TEXT");
   addCol("users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0");
   addCol("sessions", "created_at", "INTEGER NOT NULL DEFAULT 0");
+  addCol("subscribers", "confirmed", "INTEGER NOT NULL DEFAULT 0");
   addCol("sessions", "ua", "TEXT NOT NULL DEFAULT ''");
   return { sqlite, db: drizzle(sqlite, { schema }) };
 }
