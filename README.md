@@ -44,6 +44,10 @@ Single process · Next.js 15 + SQLite · no Redis, no external worker · English
 <td><img src="docs/images/command-palette.png" alt="Command palette"><br><sub>Command palette (Ctrl+K)</sub></td>
 </tr>
 <tr>
+<td><img src="docs/images/ai-assistant.png" alt="AI assistant"><br><sub><b>AI assistant</b> — reorganise names/tags/status pages (preview, then apply) and an SRE-style audit. <i>Gemini output is simulated in this screenshot.</i></sub></td>
+<td><img src="docs/images/incident-ai-draft.png" alt="Incident drafted with AI"><br><sub><b>Draft with AI</b> — rough notes in, clean public incident message out (simulated output)</sub></td>
+</tr>
+<tr>
 <td colspan="2"><img src="docs/images/dashboard-fr.png" alt="French interface"><br><sub>Fully bilingual: the interface switches between English and French</sub></td>
 </tr>
 </table>
@@ -149,5 +153,7 @@ DATABASE_PATH=./demo.db node scripts/demo/seed-demo.mjs
 DATABASE_PATH=./demo.db PORT=3200 BU_DISABLE_ENGINE=true npm start
 # 3) capture (point CHROME to a Chrome/Chromium binary)
 BASE=http://localhost:3200 CHROME=/usr/bin/google-chrome node scripts/demo/screenshots.mjs
+# AI screenshots (Gemini is mocked in the browser, no API key needed)
+BASE=http://localhost:3200 CHROME=/usr/bin/google-chrome node scripts/demo/screenshots-ai.mjs
 ```
 Demo login: `demo@nimbus.dev` / `demo-password-123` (only exists in the demo database).
