@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+- **AI assistant (Google Gemini)**: bring your own API key (Settings → AI assistant). *Reorganise everything* (clean names, tags, regrouped status pages — reviewed before applying), *Analyse my setup* (SRE-style audit), incident / update drafting from rough notes, optional AI-written subscriber emails and weekly digest.
+- Credentials are encrypted at rest (AES-256-GCM, key from `APP_SECRET` or `data/.secret`) and never returned to the browser; prompts never contain credentials, headers, tokens or query strings; model output is validated and previewed before it changes anything.
+
 ## 1.3.0
 - New monitor checks: **DNS record** (A/AAAA/CNAME/MX/TXT/NS with expected value) and **JSON assertions** (`data.status` = `ok`) on HTTP monitors. Monitor **tags** with search.
 - **Password-protected status pages** (JSON, RSS, ICS and badges are protected too), **calendar (ICS) feed** of scheduled maintenance.

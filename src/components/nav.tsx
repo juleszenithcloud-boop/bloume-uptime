@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Bell, Shield, Wrench, ExternalLink, FileText, Gauge, LogOut, Settings, Siren } from "lucide-react";
+import { Activity, Bell, Shield, Sparkles, Wrench, ExternalLink, FileText, Gauge, LogOut, Settings, Siren } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { LangSwitch, useT } from "./lang";
 import { useEffect, useState } from "react";
@@ -19,7 +19,7 @@ const nav = [
   { href: "/dashboard", label: "Overview", I: Gauge, exact: true }, { href: "/dashboard/monitors", label: "Monitors", I: Activity },
   { href: "/dashboard/status-pages", label: "Status pages", I: FileText }, { href: "/dashboard/incidents", label: "Incidents", I: Siren },
   { href: "/dashboard/maintenance", label: "Maintenance", I: Wrench },
-  { href: "/dashboard/notifications", label: "Notifications", I: Bell }, { href: "/dashboard/security", label: "Security", I: Shield }, { href: "/dashboard/settings", label: "Settings", I: Settings },
+  { href: "/dashboard/notifications", label: "Notifications", I: Bell }, { href: "/dashboard/ai", label: "AI assistant", I: Sparkles }, { href: "/dashboard/security", label: "Security", I: Shield }, { href: "/dashboard/settings", label: "Settings", I: Settings },
 ];
 export function Sidebar({ email, role = "admin" }: { email: string; role?: string }) {
   const t = useT();
@@ -31,7 +31,7 @@ export function Sidebar({ email, role = "admin" }: { email: string; role?: strin
         <span className="font-semibold tracking-tight text-fg">{t("Bloume Uptime")}</span>
       </div>
       <nav className="flex gap-1 overflow-x-auto md:flex-1 md:flex-col">
-        {nav.filter((n) => role === "admin" || !["/dashboard/notifications", "/dashboard/settings"].includes(n.href)).map((n) => { const on = n.exact ? path === n.href : path.startsWith(n.href);
+        {nav.filter((n) => role === "admin" || !["/dashboard/notifications", "/dashboard/settings", "/dashboard/ai"].includes(n.href)).map((n) => { const on = n.exact ? path === n.href : path.startsWith(n.href);
           return (<Link key={n.href} href={n.href} className={cn("flex items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm", on ? "bg-accent/15 font-medium text-fg" : "text-mute hover:bg-panel2 hover:text-fg")}>
             <n.I className={cn("h-4 w-4", on && "text-accent")} />{t(n.label)}</Link>); })}
       </nav>

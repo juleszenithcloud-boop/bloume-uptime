@@ -23,7 +23,7 @@ describe("i18n", () => {
     const missing = new Set<string>();
     const skip = new Set(["No heartbeat received"].filter(() => false));
     for (const f of [...walk(path.resolve(__dirname, "../src/app")), ...walk(path.resolve(__dirname, "../src/lib"))]) {
-      for (const m of fs.readFileSync(f, "utf8").matchAll(/(?:\berr\(|throw new Error\(|error: )"((?:[^"\\]|\\.)*)"/g)) {
+      for (const m of fs.readFileSync(f, "utf8").matchAll(/(?:\berr\(|throw new Error\(|new AiError\(|error: )"((?:[^"\\]|\\.)*)"/g)) {
         const k = JSON.parse(`"${m[1]}"`);
         if (!(k in FR) && !skip.has(k)) missing.add(k);
       }

@@ -10,6 +10,7 @@
 | `DATA_RETENTION_DAYS` | `90` | Raw checks and daily stats older than this are deleted |
 | `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
 | `BU_DISABLE_ENGINE` | `false` | `true` stops the check scheduler (demo data / read-only copies) |
+| `APP_SECRET` | auto (`data/.secret`) | Secret used to encrypt stored credentials (Gemini key). Set it explicitly for multi-instance / stateless deployments |
 | `PUBLIC_URL` | `http://localhost:3000` | Used in subscriber emails |
 
 ## Backups

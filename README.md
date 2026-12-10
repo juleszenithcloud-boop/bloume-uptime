@@ -64,6 +64,7 @@ Single process · Next.js 15 + SQLite · no Redis, no external worker · English
 - **Security:** TOTP 2FA, session management, audit log, admin / viewer roles.
 - **Visitors:** email subscriptions to incidents (uses your first email channel's SMTP), RSS, per-monitor badge, embeddable widget.
 - **More checks:** DNS records, JSON path assertions, tags. **Private status pages** (password), maintenance calendar (ICS), Uptime Kuma import.
+- **AI assistant (optional, bring your own Gemini key):** reorganises monitors and status pages, audits your setup, drafts incident updates and polishes subscriber emails.
 - **Reports:** SLA CSV, weekly email digest.
 - **Custom domain:** point a domain to the app and set it on a status page (the `/` route serves that page for that host).
 - **i18n:** English and French (auto-detected, switch in the sidebar).
@@ -121,6 +122,21 @@ Webhook signature: header `X-Bloume-Signature: sha256=<hex HMAC-SHA256 of body>`
 
 ### Email subscriptions
 Set `PUBLIC_URL` and add an Email (SMTP) notification channel; subscribers receive incident updates through it. MIT licensed.
+
+## AI assistant (Google Gemini)
+Optional. Open **Dashboard → AI assistant**, paste your Gemini API key (from Google AI Studio) and pick a model (default `gemini-2.5-flash`).
+
+| Tool | What it does | Applies changes? |
+|---|---|---|
+| Reorganise everything | Cleans monitor names, adds tags, regroups status pages, writes descriptions | Only after you review and click *Apply* |
+| Analyse my setup | SRE-style audit: flapping monitors, missing alerts, risky intervals, coverage gaps | No (read-only report) |
+| Draft with AI (Incidents) | Turns rough notes into a title, impact and public message; drafts follow-up updates | Fills the form; you publish |
+| AI-written emails | Subscriber incident emails and the weekly digest are phrased by Gemini | Automatic when enabled; falls back to plain text on error |
+
+**Privacy & safety**
+- The key is encrypted at rest (AES-256-GCM) with `APP_SECRET`, or an auto-generated `data/.secret`; it is never sent back to the browser. If you restore a backup on another host without that secret, enter the key again.
+- When a tool runs, monitor names, hosts / URLs (credentials and query strings removed), tags, uptime stats and incident text are sent to Google's Gemini API. Passwords, headers, tokens and channel configs are never sent. Nothing is sent unless you click a tool or enable *AI-written emails*.
+- Model output is validated (known ids only, size limits, enums) and AI emails are plain text with links stripped. Monitor names and error messages are treated as untrusted data in the prompts.
 
 ## Regenerate the screenshots
 The demo database is filled with simulated data (fictional company, fake endpoints):

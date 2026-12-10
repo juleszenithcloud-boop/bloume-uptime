@@ -71,6 +71,11 @@ try {
   check("ICS maintenance feed", (await anon("/api/public/status/e2e/ics")).headers.get("content-type")?.includes("calendar"));
   check("DNS monitor + tags", (await call("POST", "/api/monitors", { name: "DNS", type: "dns", target: "localhost", method: "A", tags: "Prod, eu" })).json?.tags === "prod,eu");
   check("Uptime Kuma import", (await call("POST", "/api/import", { monitorList: [{ id: 1, name: "From Kuma", type: "http", url: "https://example.com", interval: 60 }] })).json?.monitors === 1);
+  const noKey = await call("POST", "/api/ai/review", {});
+  check("AI endpoint without a key returns a clear 400", noKey.status === 400 && /not configured/.test(noKey.json?.error ?? ""));
+  const withKey = await call("PUT", "/api/settings", { geminiKey: "AIzaFakeKeyForE2E" });
+  check("Gemini key is stored but never returned", withKey.status === 200 && withKey.json.geminiConfigured === true && !JSON.stringify((await call("GET", "/api/settings")).json).includes("AIzaFake"));
+  check("Gemini key can be removed", (await call("PUT", "/api/settings", { geminiKey: "" })).json?.geminiConfigured === false);
   check("create viewer", (await call("POST", "/api/users", { email: "viewer@e2e.io", password: "password123", role: "viewer" })).status === 201);
   cookie = "";
   check("wrong password rejected", (await call("POST", "/api/auth/login", { email: "viewer@e2e.io", password: "nope" })).status === 401);
@@ -79,6 +84,7 @@ try {
   check("viewer cannot download backup / export / secrets", (await call("GET", "/api/backup")).status === 403 && (await call("GET", "/api/export")).status === 403 && (await call("GET", "/api/notifications")).status === 403 && (await call("GET", "/api/api-keys")).status === 403);
   const vm = await call("GET", "/api/monitors");
   check("viewer sees no push tokens / credentials", vm.json.every((x) => x.pushToken === "" && x.basicAuth === ""));
+  check("viewer cannot use AI endpoints", (await call("POST", "/api/ai/review", {})).status === 403);
   check("viewer cannot write", (await call("POST", "/api/monitors", { name: "x", type: "ping", target: "localhost" })).status === 403);
   check("dashboard page renders for session", (await call("GET", "/dashboard")).status === 200);
 } catch (e) { console.error(e); failed++; }

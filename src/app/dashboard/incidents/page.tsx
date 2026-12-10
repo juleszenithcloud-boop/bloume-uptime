@@ -17,6 +17,11 @@ export default function Incidents() {
   const [f, setF] = useState({ title: "", impact: "minor", message: "" });
   const [err, setErr] = useState("");
   const [open, setOpen] = useState(false);
+  const { data: st } = useApi<{ geminiConfigured: boolean }>("/api/settings");
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState("");
+  const ai = !!st?.geminiConfigured;
+  const draft = async (payload: object, apply: (d: { title: string; impact: string; status: string; message: string }) => void, id: string) => { setBusy(id); try { apply(await api("/api/ai/incident", "POST", payload)); } catch (e) { toast((e as Error).message, false); } setBusy(""); };
   const [upd, setUpd] = useState<Record<string, { status: string; message: string }>>({});
   async function create(e: React.FormEvent) { e.preventDefault(); setErr(""); try { await api("/api/incidents", "POST", f); setF({ title: "", impact: "minor", message: "" }); setOpen(false); toast(t("Incident created")); reload(); } catch (x) { setErr((x as Error).message); } }
   return (
@@ -25,6 +30,8 @@ export default function Incidents() {
       {open && <Modal title={t("New incident")} onClose={() => setOpen(false)}><form onSubmit={create} className="grid gap-4 sm:grid-cols-2">
         <Label>{t("Title")}<Input required autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Label>
         <Label>{t("Impact")}<Select value={f.impact} onChange={(e) => setF({ ...f, impact: e.target.value })}><option value="minor">{t("Minor")}</option><option value="major">{t("Major")}</option><option value="critical">{t("Critical")}</option><option value="maintenance">{t("Maintenance")}</option></Select></Label>
+        {ai && <div className="rounded-lg border border-accent/30 bg-accent/5 p-3 sm:col-span-2"><Label>{t("What happened? (rough notes, any language)")}<Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="api eu timeouts since 14h, db failover in progress" /></Label>
+          <Button type="button" variant="ghost" className="mt-2" disabled={!notes.trim() || busy === "new"} onClick={() => draft({ notes }, (d) => setF({ title: d.title, impact: d.impact, message: d.message }), "new")}>✨ {busy === "new" ? t("Writing…") : t("Draft with AI")}</Button></div>}
         <Label className="sm:col-span-2">{t("Message")}<Textarea rows={3} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></Label>
         {err && <p className="text-sm text-bad sm:col-span-2">{err}</p>}<div className="sm:col-span-2"><Button>{t("Create incident")}</Button></div>
       </form></Modal>}
@@ -37,6 +44,7 @@ export default function Incidents() {
           {i.status !== "resolved" && !readOnly && <div className="flex flex-wrap gap-2">
             <Select className="w-auto" value={u.status} onChange={(e) => setUpd({ ...upd, [i.id]: { ...u, status: e.target.value } })}>{FLOW.map((s) => <option key={s} value={s}>{t(s)}</option>)}</Select>
             <Input className="min-w-48 flex-1" placeholder={t("Update message")} value={u.message} onChange={(e) => setUpd({ ...upd, [i.id]: { ...u, message: e.target.value } })} />
+            {ai && <Button variant="ghost" disabled={busy === i.id} title={t("Draft with AI")} onClick={() => draft({ incidentId: i.id, status: u.status, notes: u.message }, (d) => setUpd({ ...upd, [i.id]: { status: u.status, message: d.message } }), i.id)}>✨</Button>}
             <Button variant="ghost" onClick={async () => { await api(`/api/incidents/${i.id}`, "PATCH", u); toast(t("Update posted")); reload(); }}>{t("Post update")}</Button></div>}
           {!readOnly && <button className="mt-3 text-xs text-mute hover:text-bad" onClick={async () => { if (confirm(t("Delete incident?"))) { await api(`/api/incidents/${i.id}`, "DELETE"); reload(); } }}>{t("Delete")}</button>}
         </Card>); })}

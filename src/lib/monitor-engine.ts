@@ -7,6 +7,8 @@ import { runCheck, type CheckResult } from "./checks";
 import { notifyAll, notifyEmailChannels } from "./notify";
 import { slaRows } from "./reports";
 import { setSetting } from "./settings";
+import { geminiConfigured } from "./gemini";
+import { polishDigest } from "./ai";
 import { dayKey, fmtDuration } from "./utils";
 import { allWindows, inMaintenance } from "./maintenance";
 
@@ -118,7 +120,9 @@ export async function maybeSendDigest(now = Date.now()) {
   setSetting("lastDigest", today);
   const rows = await slaRows(dayKey(now - 7 * 86400000), dayKey(now));
   const lines = rows.map((r) => `${r.name}: ${r.uptime != null ? r.uptime.toFixed(2) + "%" : "n/a"} uptime, ${r.failed} failed checks${r.avgLatency != null ? `, ${r.avgLatency} ms avg` : ""}`);
-  await notifyEmailChannels({ kind: "digest", monitor: "Bloume Uptime", message: lines.join("\n") || "No monitors.", at: now });
+  let intro = "";
+  if (getSetting("aiEmails") === "true" && geminiConfigured() && lines.length) { try { intro = (await polishDigest(getSetting("aiLanguage"), lines)) + "\n\n"; } catch {} }
+  await notifyEmailChannels({ kind: "digest", monitor: "Bloume Uptime", message: intro + (lines.join("\n") || "No monitors."), at: now });
   return true;
 }
 

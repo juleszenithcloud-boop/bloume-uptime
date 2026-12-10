@@ -4,3 +4,4 @@ data/*.db*
 .env
 *.tsbuildinfo
 next-env.d.ts
+data/.secret

@@ -3,7 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { parseMonitorInput } from "./monitor-input";
 import { savePage } from "./pages";
 
-export const VERSION = "1.3.0";
+export const VERSION = "1.4.0";
 
 export async function exportAll() {
   const ms = await db.select().from(monitors);

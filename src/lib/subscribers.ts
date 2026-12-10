@@ -1,6 +1,9 @@
 import nodemailer from "nodemailer";
 import { eq, inArray } from "drizzle-orm";
 import { db, channels, subscribers, statusPages, incidents, incidentUpdates } from "@/db";
+import { getSetting } from "./settings";
+import { geminiConfigured } from "./gemini";
+import { polishIncidentEmail } from "./ai";
 
 export function smtpConfig(): Record<string, string> | null {
   const c = db.select().from(channels).where(eq(channels.type, "email")).all().find((x) => x.enabled);
@@ -24,10 +27,19 @@ export async function notifyIncidentSubscribers(incidentId: string) {
     const pages = inc.pageId ? db.select().from(statusPages).where(eq(statusPages.id, inc.pageId)).all() : db.select().from(statusPages).all();
     if (!pages.length) return;
     const subs = db.select().from(subscribers).where(inArray(subscribers.pageId, pages.map((p) => p.id))).all().filter((s) => s.confirmed);
+    const ai = getSetting("aiEmails") === "true" && geminiConfigured();
+    const texts = new Map<string, { subject: string; body: string }>();
+    for (const p of pages) {
+      const status = ups[0]?.status ?? inc.status, message = ups[0]?.message ?? "";
+      let t = { subject: `[${p.title}] ${inc.title}`, body: `${status.toUpperCase()}: ${message}\n\nImpact: ${inc.impact}` };
+      if (ai) { // AI-written wording; on any failure we fall back to the plain template above
+        try { const x = await polishIncidentEmail({ lang: getSetting("aiLanguage"), pageTitle: p.title, incidentTitle: inc.title, impact: inc.impact, status, message }); t = { subject: `[${p.title}] ${x.subject || inc.title}`, body: x.body }; } catch {}
+      }
+      texts.set(p.id, t);
+    }
     for (const s of subs) {
-      const p = pages.find((x) => x.id === s.pageId)!;
-      await sendMail(cfg, s.email, `[${p.title}] ${inc.title}`,
-        `${ups[0]?.status.toUpperCase() ?? inc.status.toUpperCase()}: ${ups[0]?.message ?? ""}\n\nImpact: ${inc.impact}\n${base()}/status/${p.slug}\n\nUnsubscribe: ${base()}/api/public/unsubscribe?token=${s.token}`).catch(() => {});
+      const p = pages.find((x) => x.id === s.pageId)!, t = texts.get(p.id)!;
+      await sendMail(cfg, s.email, t.subject, `${t.body}\n\n${base()}/status/${p.slug}\n\nUnsubscribe: ${base()}/api/public/unsubscribe?token=${s.token}`).catch(() => {});
     }
   } catch {}
 }
