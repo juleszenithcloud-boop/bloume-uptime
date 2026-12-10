@@ -1,0 +1,70 @@
+// End-to-end API smoke test: boots a real server on a temp DB and exercises the main user journey.
+import { spawn } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import fs from "node:fs";
+
+const PORT = process.env.E2E_PORT || "3199";
+const BASE = `http://127.0.0.1:${PORT}`;
+const db = path.join(os.tmpdir(), `bu-e2e-${Date.now()}.db`);
+const srv = spawn(process.execPath, ["scripts/start.mjs"], { env: { ...process.env, PORT, DATABASE_PATH: db }, stdio: "ignore" });
+let cookie = "";
+let failed = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function call(method, url, body, headers = {}) {
+  const r = await fetch(BASE + url, { method, redirect: "manual", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+  const sc = r.headers.get("set-cookie"); if (sc && url.includes("/api/setup") || (sc && url.includes("/login"))) cookie = sc.split(";")[0];
+  const text = await r.text(); let json; try { json = JSON.parse(text); } catch {}
+  return { status: r.status, json, text };
+}
+function check(name, ok) { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) failed++; }
+
+try {
+  for (let i = 0; i < 40; i++) { try { if ((await fetch(BASE + "/api/health")).ok) break; } catch {} await sleep(500); }
+  check("health", (await call("GET", "/api/health")).status === 200);
+  check("unauthenticated API is rejected", (await call("GET", "/api/monitors")).status === 401);
+  check("setup creates admin", (await call("POST", "/api/setup", { email: "admin@e2e.io", password: "password123" })).status === 200);
+  check("setup is locked afterwards", (await call("POST", "/api/setup", { email: "x@e2e.io", password: "password123" })).status === 403);
+  const m = await call("POST", "/api/monitors", { name: "Self", type: "http", target: `${BASE}/api/health`, keyword: "ok" });
+  check("monitor created", m.status === 201);
+  let up = false;
+  for (let i = 0; i < 20 && !up; i++) { await sleep(500); up = (await call("GET", `/api/monitors/${m.json.id}`)).json?.monitor?.status === "up"; }
+  check("monitor goes UP", up);
+  const bad = await call("POST", "/api/monitors", { name: "Bad", type: "tcp", target: "127.0.0.1", port: 1, retries: 0 });
+  check("TCP monitor to closed port is DOWN", await (async () => { for (let i = 0; i < 20; i++) { await sleep(500); if ((await call("GET", `/api/monitors/${bad.json.id}`)).json?.monitor?.status === "down") return true; } return false; })());
+  const p = await call("POST", "/api/status-pages", { title: "E2E", slug: "e2e", theme: "light", layout: "cards", isHome: true, groups: [{ name: "Core", monitorIds: [m.json.id, bad.json.id] }] });
+  check("status page created", p.status === 201);
+  const page = await call("GET", "/status/e2e");
+  check("public page renders", page.status === 200 && page.text.includes("E2E") && page.text.includes("Self"));
+  check("home page shows status page", (await call("GET", "/")).text.includes("E2E"));
+  check("public JSON + CORS", (await call("GET", "/api/public/status/e2e")).json?.groups?.[0]?.monitors?.length === 2);
+  check("RSS feed", (await call("GET", "/api/public/status/e2e/feed")).text.includes("<rss"));
+  check("status badge", (await call("GET", "/api/public/badge/e2e")).text.includes("<svg"));
+  check("monitor badge", (await call("GET", `/api/public/badge/monitor/${m.json.id}`)).text.includes("<svg"));
+  check("widget script", (await call("GET", "/api/public/widget/e2e")).text.includes("bloume-status"));
+  const inc = await call("POST", "/api/incidents", { title: "E2E incident", impact: "minor", message: "Looking" });
+  check("incident created and shown", inc.status === 201 && (await call("GET", "/status/e2e")).text.includes("E2E incident"));
+  check("incident resolved", (await call("PATCH", `/api/incidents/${inc.json.id}`, { status: "resolved", message: "Done" })).status === 200);
+  check("subscribe", (await call("POST", "/api/public/subscribe", { slug: "e2e", email: "visitor@e2e.io" })).status === 200);
+  check("maintenance window", (await call("POST", "/api/maintenance", { title: "Upgrade", startsAt: Date.now() + 3600000, endsAt: Date.now() + 7200000, monitorIds: [] })).status === 201);
+  const key = await call("POST", "/api/api-keys", { name: "e2e" });
+  const auth = { authorization: `Bearer ${key.json.key}`, cookie: "" };
+  const saved = cookie; cookie = "";
+  check("API key auth + metrics", (await call("GET", "/api/metrics", null, auth)).text.includes("bloume_monitor_up"));
+  check("SLA csv", (await call("GET", "/api/reports/sla", null, auth)).text.startsWith("monitor,"));
+  cookie = saved;
+  const exp = await call("GET", "/api/export");
+  check("export / import round-trip", exp.status === 200 && (await call("POST", "/api/import", exp.json)).json?.monitors === 2);
+  check("create viewer", (await call("POST", "/api/users", { email: "viewer@e2e.io", password: "password123", role: "viewer" })).status === 201);
+  cookie = "";
+  check("wrong password rejected", (await call("POST", "/api/auth/login", { email: "viewer@e2e.io", password: "nope" })).status === 401);
+  await call("POST", "/api/auth/login", { email: "viewer@e2e.io", password: "password123" });
+  check("viewer can read", (await call("GET", "/api/monitors")).status === 200);
+  check("viewer cannot write", (await call("POST", "/api/monitors", { name: "x", type: "ping", target: "localhost" })).status === 403);
+  check("dashboard page renders for session", (await call("GET", "/dashboard")).status === 200);
+} catch (e) { console.error(e); failed++; }
+srv.kill();
+await sleep(500);
+for (const f of [db, db + "-wal", db + "-shm"]) try { fs.unlinkSync(f); } catch {}
+console.log(failed ? `\n${failed} check(s) failed` : "\nE2E passed");
+process.exit(failed ? 1 : 0);

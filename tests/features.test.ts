@@ -1,0 +1,76 @@
+import { describe, it, expect } from "vitest";
+import { eq } from "drizzle-orm";
+import { db, monitors, maintenances } from "@/db";
+import { recordResult } from "@/lib/monitor-engine";
+import { generateSecret, totp, verifyTotp, base32Decode, base32Encode } from "@/lib/totp";
+import { inMaintenance, windowActive, windowCovers } from "@/lib/maintenance";
+import { slaRows, toCsv, monthRange } from "@/lib/reports";
+import { getStatusPageData } from "@/lib/stats";
+import { savePage } from "@/lib/pages";
+
+const get = async (id: string) => (await db.select().from(monitors).where(eq(monitors.id, id)))[0];
+const mk = async (v: Partial<typeof monitors.$inferInsert> = {}) => (await db.insert(monitors).values({ name: "m", type: "http", target: "http://x", status: "up", ...v }).returning())[0];
+
+describe("alerting", () => {
+  it("failure threshold keeps the monitor up until N consecutive failures", async () => {
+    let m = await mk({ failThreshold: 3 });
+    for (let i = 0; i < 2; i++) { recordResult(m, { up: false, latency: null, error: "x" }); m = await get(m.id); expect(m.status).toBe("up"); }
+    recordResult(m, { up: false, latency: null, error: "x" }); m = await get(m.id);
+    expect(m.status).toBe("down");
+    recordResult(m, { up: true, latency: 5 }); m = await get(m.id);
+    expect(m.status).toBe("up"); expect(m.failCount).toBe(0);
+  });
+  it("slow responses become degraded, and count as up for uptime", async () => {
+    let m = await mk({ slowMs: 100 });
+    recordResult(m, { up: true, latency: 500 }); m = await get(m.id);
+    expect(m.status).toBe("degraded");
+    recordResult(m, { up: true, latency: 20 }); m = await get(m.id);
+    expect(m.status).toBe("up");
+  });
+});
+
+describe("totp", () => {
+  it("matches RFC 6238 test vector (SHA1, 8 digits)", () => {
+    const secret = base32Encode(Buffer.from("12345678901234567890"));
+    expect(totp(secret, 59000, 30, 8)).toBe("94287082");
+    expect(base32Decode(secret).toString()).toBe("12345678901234567890");
+  });
+  it("verifies current code and rejects wrong ones", () => {
+    const s = generateSecret();
+    expect(verifyTotp(s, totp(s))).toBe(true);
+    expect(verifyTotp(s, "000000") && verifyTotp(s, "000001")).toBe(false);
+    expect(verifyTotp(s, "abc")).toBe(false);
+  });
+});
+
+describe("maintenance windows & reports", () => {
+  it("window covers listed monitors, or all when empty", async () => {
+    const m = await mk();
+    const now = Date.now();
+    const [all] = await db.insert(maintenances).values({ title: "all", startsAt: now - 1000, endsAt: now + 60000, monitorIds: "[]" }).returning();
+    const [some] = await db.insert(maintenances).values({ title: "some", startsAt: now - 1000, endsAt: now + 60000, monitorIds: JSON.stringify(["other"]) }).returning();
+    expect(windowActive(all, now)).toBe(true);
+    expect(windowCovers(some, m.id)).toBe(false);
+    expect(inMaintenance(m, [some], now)).toBe(false);
+    expect(inMaintenance(m, [all], now)).toBe(true);
+    expect(inMaintenance({ id: m.id, maintenanceUntil: now + 5000 }, [], now)).toBe(true);
+    await db.delete(maintenances);
+  });
+  it("status page shows maintenance state and upcoming windows", async () => {
+    const m = await mk({ name: "mw" });
+    await savePage(null, { title: "Maint", slug: "maint", groups: [{ name: "g", monitorIds: [m.id] }] });
+    await db.insert(maintenances).values({ title: "Upgrade", startsAt: Date.now() - 1000, endsAt: Date.now() + 60000, monitorIds: "[]" });
+    const d = await getStatusPageData("maint");
+    expect(d?.overall).toBe("maintenance");
+    expect(d?.maintenances[0].active).toBe(true);
+    await db.delete(maintenances);
+  });
+  it("SLA csv is escaped against formula injection", async () => {
+    await mk({ name: '=HYPERLINK("x")' });
+    const r = monthRange(new Date().toISOString().slice(0, 7));
+    const csv = toCsv(await slaRows(r.from, r.to));
+    expect(csv.split("\n")[0]).toContain("uptime_percent");
+    expect(csv).toContain("'=HYPERLINK");
+    expect(() => monthRange("2026-13x")).toThrow();
+  });
+});

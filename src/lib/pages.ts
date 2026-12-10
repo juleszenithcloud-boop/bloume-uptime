@@ -1,0 +1,34 @@
+import { eq, ne } from "drizzle-orm";
+import { db, getSqlite, statusPages, statusGroups, statusGroupMonitors } from "@/db";
+import { slugify } from "./utils";
+
+type Input = { title?: string; slug?: string; description?: string; logoUrl?: string; domain?: string; footer?: string; customCss?: string; theme?: string; layout?: string; accent?: string; isHome?: boolean; groups?: { name: string; monitorIds: string[] }[] };
+
+export async function savePage(id: string | null, b: Input) {
+  const title = String(b.title ?? "").trim();
+  if (!title) throw new Error("Title is required");
+  const slug = slugify(b.slug || title);
+  if (!slug) throw new Error("Invalid slug");
+  const dup = await db.select().from(statusPages).where(eq(statusPages.slug, slug));
+  if (dup.some((d) => d.id !== id)) throw new Error("Slug already in use");
+  const values = { domain: String(b.domain ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/:].*$/, ""), footer: String(b.footer ?? "").slice(0, 300), customCss: String(b.customCss ?? "").slice(0, 8000).replace(/<\/style/gi, ""), title, slug, description: String(b.description ?? ""), logoUrl: String(b.logoUrl ?? ""),
+    theme: ["dark", "light", "midnight"].includes(String(b.theme)) ? String(b.theme) : "dark",
+    layout: ["classic", "compact", "cards"].includes(String(b.layout)) ? String(b.layout) : "classic",
+    accent: /^#[0-9a-fA-F]{6}$/.test(String(b.accent)) ? String(b.accent) : "#7c83ff", isHome: Boolean(b.isHome) };
+  return getSqlite().transaction(() => {
+    let pageId = id;
+    if (id) {
+      const r = db.update(statusPages).set(values).where(eq(statusPages.id, id)).returning().get();
+      if (!r) throw new Error("Not found");
+    } else pageId = db.insert(statusPages).values(values).returning().get().id;
+    if (values.isHome) db.update(statusPages).set({ isHome: false }).where(ne(statusPages.id, pageId!)).run();
+    if (b.groups) {
+      db.delete(statusGroups).where(eq(statusGroups.pageId, pageId!)).run();
+      b.groups.forEach((g, gi) => {
+        const gr = db.insert(statusGroups).values({ pageId: pageId!, name: g.name || "Services", position: gi }).returning().get();
+        g.monitorIds.forEach((mid, mi) => db.insert(statusGroupMonitors).values({ groupId: gr.id, monitorId: mid, position: mi }).run());
+      });
+    }
+    return db.select().from(statusPages).where(eq(statusPages.id, pageId!)).get();
+  })();
+}

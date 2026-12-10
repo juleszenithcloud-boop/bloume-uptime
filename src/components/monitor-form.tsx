@@ -1,0 +1,56 @@
+"use client";
+import { useState } from "react";
+import { Button, Input, Label, Select, Textarea } from "./ui";
+import { api } from "./client-api";
+import { useT } from "@/components/lang";
+
+export type MonitorDTO = { id?: string; name: string; type: string; target: string; port: number | null; method: string; headers: string; body: string;
+  expectedStatus: string; keyword: string; intervalSec: number; timeoutMs: number; retries: number;
+  failThreshold: number; slowMs: number; insecure: boolean; badKeyword: string; basicAuth: string; followRedirects: boolean };
+export const EMPTY: MonitorDTO = { name: "", type: "http", target: "https://", port: null, method: "GET", headers: "{}", body: "", expectedStatus: "200-299", keyword: "", intervalSec: 60, timeoutMs: 10000, retries: 1, failThreshold: 1, slowMs: 0, insecure: false, badKeyword: "", basicAuth: "", followRedirects: true };
+
+export function MonitorForm({ initial, onDone, onCancel }: { initial: MonitorDTO; onDone: () => void; onCancel: () => void }) {
+  const t = useT();
+  const [m, setM] = useState<MonitorDTO>(initial);
+  const [error, setError] = useState("");
+  const set = <K extends keyof MonitorDTO>(k: K, v: MonitorDTO[K]) => setM((p) => ({ ...p, [k]: v }));
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setError("");
+    try { await (m.id ? api(`/api/monitors/${m.id}`, "PATCH", m) : api("/api/monitors", "POST", m)); onDone(); }
+    catch (er) { setError((er as Error).message); }
+  }
+  return (
+    <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+      <Label className="sm:col-span-2">{t("Name")}<Input required value={m.name} onChange={(e) => set("name", e.target.value)} /></Label>
+      <Label>{t("Type")}<Select value={m.type} onChange={(e) => set("type", e.target.value)}>
+        <option value="http">{t("HTTP(S)")}</option><option value="tcp">{t("TCP port")}</option><option value="ping">{t("Ping (ICMP)")}</option><option value="push">{t("Heartbeat (push)")}</option></Select></Label>
+      {m.type !== "push" && <Label>{m.type === "http" ? t("URL") : t("Host")}<Input required value={m.target} onChange={(e) => set("target", e.target.value)} placeholder={m.type === "http" ? "https://example.com" : "example.com"} /></Label>}
+      {(m.type === "tcp" || m.type === "ping") && <Label>{t("Port")}{m.type === "ping" ? ` ${t("(TCP fallback, optional)")}` : ""}<Input type="number" required={m.type === "tcp"} value={m.port ?? ""} onChange={(e) => set("port", e.target.value ? Number(e.target.value) : null)} /></Label>}
+      {m.type === "http" && <>
+        <Label>{t("Method")}<Select value={m.method} onChange={(e) => set("method", e.target.value)}><option>{t("GET")}</option><option>{t("HEAD")}</option><option>{t("POST")}</option></Select></Label>
+        <Label>{t("Expected status")}<Input value={m.expectedStatus} onChange={(e) => set("expectedStatus", e.target.value)} placeholder="200-299" /></Label>
+        <Label>{t("Keyword in body")}<Input value={m.keyword} onChange={(e) => set("keyword", e.target.value)} /></Label>
+        <Label>{t("Headers (JSON)")}<Textarea rows={2} value={m.headers} onChange={(e) => set("headers", e.target.value)} /></Label>
+        {m.method === "POST" && <Label>{t("Request body")}<Textarea rows={2} value={m.body} onChange={(e) => set("body", e.target.value)} /></Label>}
+      </>}
+      <Label>{m.type === "push" ? t("Expected every (s)") : t("Interval (s)")}<Select value={m.intervalSec} onChange={(e) => set("intervalSec", Number(e.target.value))}>
+        {[[30, "30 seconds"], [60, "1 minute"], [120, "2 minutes"], [300, "5 minutes"], [600, "10 minutes"], [1800, "30 minutes"], [3600, "1 hour"], [21600, "6 hours"], [86400, "24 hours"]].concat([[m.intervalSec, `${m.intervalSec} seconds (custom)`]].filter(([v]) => ![30, 60, 120, 300, 600, 1800, 3600, 21600, 86400].includes(v as number))).map(([v, l]) => <option key={v} value={v}>{t(String(l))}</option>)}</Select></Label>
+      {m.type !== "push" && <>
+        <Label>{t("Timeout (ms)")}<Input type="number" min={1000} value={m.timeoutMs} onChange={(e) => set("timeoutMs", Number(e.target.value))} /></Label>
+        <Label>{t("Retries before DOWN")}<Input type="number" min={0} max={5} value={m.retries} onChange={(e) => set("retries", Number(e.target.value))} /></Label>
+      </>}
+      {m.type !== "push" && <details className="sm:col-span-2 rounded-lg border border-line p-3 text-sm"><summary className="cursor-pointer text-mute">{t("Advanced options")}</summary>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <Label>{t("Consecutive failures before DOWN")}<Input type="number" min={1} max={10} value={m.failThreshold} onChange={(e) => set("failThreshold", Number(e.target.value))} /></Label>
+          <Label>{t("Slow threshold (ms, 0 = off)")}<Input type="number" min={0} value={m.slowMs} onChange={(e) => set("slowMs", Number(e.target.value))} /></Label>
+          {m.type === "http" && <>
+            <Label>{t("Forbidden keyword (DOWN if found)")}<Input value={m.badKeyword} onChange={(e) => set("badKeyword", e.target.value)} /></Label>
+            <Label>{t("Basic auth (user:password)")}<Input type="password" autoComplete="off" value={m.basicAuth} onChange={(e) => set("basicAuth", e.target.value)} /></Label>
+            <label className="flex items-center gap-2 text-mute"><input type="checkbox" checked={m.insecure} onChange={(e) => set("insecure", e.target.checked)} />{t("Accept invalid / self-signed certificate")}</label>
+            <label className="flex items-center gap-2 text-mute"><input type="checkbox" checked={m.followRedirects} onChange={(e) => set("followRedirects", e.target.checked)} />{t("Follow redirects")}</label></>}
+        </div></details>}
+      {error && <p className="text-sm text-bad sm:col-span-2">{error}</p>}
+      <div className="flex gap-2 sm:col-span-2"><Button>{t("Save")}</Button><Button type="button" variant="ghost" onClick={onCancel}>{t("Cancel")}</Button></div>
+    </form>
+  );
+}

@@ -1,0 +1,76 @@
+# Bloume Uptime
+
+Open-source uptime monitoring and public status pages. Dark-first, single process (Next.js 15 + SQLite) — no Redis, no external worker.
+
+## Features
+- **Monitors:** HTTP(S) (method, headers, expected status, keyword, SSL expiry < 14d alert, timeout, retries), TCP port, Ping (ICMP with TCP fallback in containers), Heartbeat/Push.
+- **Dashboard:** live KPIs, monitor CRUD, pause/resume, "Test now", latency charts (24h/7d/30d), uptime (24h/7d/30d/90d), error log.
+- **Status pages:** multiple pages by slug (`/status/<slug>`), logo, groups, ordering, home-page option, 90-day bar with tooltips, latency sparkline, incident history.
+- **Incidents:** minor / major / critical / maintenance, timeline Investigating → Identified → Monitoring → Resolved.
+- **Notifications:** Discord (embeds), Slack, HMAC-signed JSON webhook, SMTP email, test button.
+- **Security:** bcrypt passwords, HttpOnly + SameSite=Lax sessions, hashed API keys (`bu_live_…`), setup page auto-disabled.
+- **Status page templates:** 5 presets, dark/midnight/light themes, classic/compact/cards layouts, accent color, footer, custom CSS, RSS feed.
+- **Automation:** optional automatic incidents, per-monitor maintenance mode, status-change history.
+- **Notifications:** also Telegram and ntfy.
+- **Ops:** command palette (Ctrl+K), config export/import, DB backup, Prometheus metrics (`/api/metrics`), password/email change.
+- **Reliability:** consecutive-failure threshold, slow ("degraded") threshold, repeat alerts, per-channel event filters, scheduled maintenance windows.
+- **HTTP extras:** forbidden keyword, basic auth, self-signed certificates, redirect control.
+- **Security:** TOTP 2FA, session management, audit log, admin / viewer roles.
+- **Visitors:** email subscriptions to incidents (uses your first email channel's SMTP), RSS, per-monitor badge, embeddable widget.
+- **Reports:** SLA CSV, weekly email digest.
+- **Custom domain:** point a domain to the app and set it on a status page (the `/` route serves that page for that host).
+- **i18n:** English and French (auto-detected, switch in the sidebar).
+- Configurable retention with daily aggregation (`daily_stats`).
+
+## Deploy
+Step-by-step guides: **[Docker](docs/deploy/docker.md)** · **[Coolify](docs/deploy/coolify.md)** · **[Pterodactyl](docs/deploy/pterodactyl.md)** · **[Plesk](docs/deploy/plesk.md)** · **[VPS (systemd + Nginx/Caddy)](docs/deploy/vps-systemd.md)** · [Domains & HTTPS](docs/deploy/domains-and-proxy.md) · [Operations](docs/operations.md)
+
+## Run locally
+```bash
+npm install
+npm run build && npm start      # or: npm run dev
+```
+Open http://localhost:3000 — you are redirected to `/setup` to create the admin account.
+
+## Docker / Coolify
+```bash
+docker compose up -d --build
+```
+Data persists in `./data` (mounted at `/app/data`). On Coolify, create a Docker Compose app from this repo and keep the volume. The `NET_RAW` capability enables real ICMP ping; without it the TCP fallback is used.
+
+## Pterodactyl
+Import `deploy/pterodactyl-egg.json`. The egg installs Node.js deps, builds, and starts on `{{SERVER_PORT}}` (`SERVER_PORT` is read automatically).
+
+## Environment variables
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` / `SERVER_PORT` | `3000` | HTTP port (PORT wins) |
+| `DATABASE_PATH` | `./data/bloume-uptime.db` | SQLite file |
+| `DATA_RETENTION_DAYS` | `90` | History retention |
+| `COOKIE_SECURE` | `false` | Secure flag on session cookie (set `true` behind HTTPS) |
+
+## API
+Admin endpoints accept a session cookie or `Authorization: Bearer bu_live_…`.
+- `GET|POST /api/monitors`, `GET|PATCH|DELETE /api/monitors/:id`, `POST /api/monitors/:id/test`
+- `GET|POST /api/status-pages`, `GET|PUT|DELETE /api/status-pages/:id`
+- `GET|POST /api/incidents`, `PATCH|DELETE /api/incidents/:id`
+- `GET|POST /api/notifications`, `PATCH|DELETE /api/notifications/:id`, `POST /api/notifications/:id/test`
+- `GET|POST /api/api-keys`, `DELETE /api/api-keys/:id`
+- Heartbeat: `GET|POST /api/push/:token` (`?status=down&msg=…` to report failure)
+- `GET /api/export`, `POST /api/import`, `GET /api/backup`, `GET /api/metrics` (Prometheus), `GET|PUT /api/settings`, `GET /api/system`
+- `GET|POST /api/maintenance`, `DELETE /api/maintenance/:id`, `GET /api/reports/sla?month=YYYY-MM`, `GET|POST /api/users`, `GET /api/audit`, `GET|DELETE /api/sessions`
+- Public: `GET /api/public/badge/monitor/:id` (SVG), `GET /api/public/widget/:slug` (JS), `POST /api/public/subscribe`, `GET /api/public/status/:slug/feed` (RSS), `GET /api/public/status/:slug`, `GET /api/public/badge/:slug` (SVG), `GET /api/health`
+
+Webhook signature: header `X-Bloume-Signature: sha256=<hex HMAC-SHA256 of body>`.
+
+## Development
+`npm test` (Vitest), `npx tsc --noEmit`, `npm run build`, `npm run e2e` (boots a server on a temp DB and runs the user journey).
+
+### Embed the widget
+```html
+<div id="bloume-status"></div>
+<script src="https://YOUR-HOST/api/public/widget/SLUG" async></script>
+```
+
+### Email subscriptions
+Set `PUBLIC_URL` and add an Email (SMTP) notification channel; subscribers receive incident updates through it. MIT licensed.

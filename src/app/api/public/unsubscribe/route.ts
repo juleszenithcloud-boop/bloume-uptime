@@ -1,0 +1,8 @@
+import { eq } from "drizzle-orm";
+import { db, subscribers } from "@/db";
+export const dynamic = "force-dynamic";
+export async function GET(req: Request) {
+  const token = new URL(req.url).searchParams.get("token") ?? "";
+  if (token) await db.delete(subscribers).where(eq(subscribers.token, token));
+  return new Response("<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;text-align:center;margin-top:20vh'><h2>You have been unsubscribed.</h2></body>", { headers: { "content-type": "text/html; charset=utf-8" } });
+}

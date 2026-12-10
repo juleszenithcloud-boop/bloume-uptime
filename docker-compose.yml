@@ -1,0 +1,16 @@
+services:
+  bloume-uptime:
+    build: .
+    image: bloume-uptime:latest
+    container_name: bloume-uptime
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - PORT=3000
+      - DATA_RETENTION_DAYS=${DATA_RETENTION_DAYS:-90}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+    volumes:
+      - ./data:/app/data
+    cap_add:
+      - NET_RAW

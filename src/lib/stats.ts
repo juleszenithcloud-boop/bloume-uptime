@@ -1,0 +1,90 @@
+import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
+import { db, checks, dailyStats, monitors, incidents, incidentUpdates, statusPages, statusGroups, statusGroupMonitors } from "@/db";
+import { dayKey, fillDays, pct } from "./utils";
+import { allWindows, inMaintenance, windowActive, windowCovers } from "./maintenance";
+
+const DAY = 86400000;
+
+export async function uptimeFor(monitorId: string, days: number) {
+  const since = dayKey(Date.now() - (days - 1) * DAY);
+  const rows = await db.select().from(dailyStats).where(and(eq(dailyStats.monitorId, monitorId), gte(dailyStats.day, since)));
+  return pct(rows.reduce((a, r) => a + r.up, 0), rows.reduce((a, r) => a + r.total, 0));
+}
+
+export async function dailyBars(monitorIds: string[], days = 90) {
+  const out: Record<string, ReturnType<typeof fillDays>> = {};
+  if (!monitorIds.length) return out;
+  const since = dayKey(Date.now() - (days - 1) * DAY);
+  const rows = await db.select().from(dailyStats).where(and(inArray(dailyStats.monitorId, monitorIds), gte(dailyStats.day, since)));
+  for (const id of monitorIds) out[id] = fillDays(rows.filter((r) => r.monitorId === id), days);
+  return out;
+}
+
+export async function latencySeries(monitorId: string, hours: number, maxPoints = 120) {
+  const rows = await db.select({ ts: checks.ts, latency: checks.latency, up: checks.up }).from(checks)
+    .where(and(eq(checks.monitorId, monitorId), gte(checks.ts, Date.now() - hours * 3600000))).orderBy(asc(checks.ts));
+  const step = Math.max(1, Math.ceil(rows.length / maxPoints));
+  const out: { ts: number; latency: number | null; up: boolean }[] = [];
+  for (let i = 0; i < rows.length; i += step) {
+    const chunk = rows.slice(i, i + step);
+    const lat = chunk.filter((c) => c.latency != null).map((c) => c.latency as number);
+    out.push({ ts: chunk[0].ts, latency: lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) : null, up: chunk.every((c) => c.up) });
+  }
+  return out;
+}
+
+export async function recentErrors(monitorId: string, limit = 20) {
+  return db.select().from(checks).where(and(eq(checks.monitorId, monitorId), eq(checks.up, false))).orderBy(desc(checks.ts)).limit(limit);
+}
+
+export async function incidentsWithUpdates(since?: number) {
+  const rows = await db.select().from(incidents).orderBy(desc(incidents.createdAt));
+  const filtered = since ? rows.filter((r) => !r.resolvedAt || r.createdAt >= since || r.resolvedAt >= since) : rows;
+  const ups = filtered.length ? await db.select().from(incidentUpdates).where(inArray(incidentUpdates.incidentId, filtered.map((r) => r.id))).orderBy(desc(incidentUpdates.createdAt)) : [];
+  return filtered.map((i) => ({ ...i, updates: ups.filter((u) => u.incidentId === i.id) }));
+}
+
+export type Overall = "operational" | "degraded" | "outage" | "maintenance";
+
+export async function getStatusPageData(slug: string) {
+  const [page] = await db.select().from(statusPages).where(eq(statusPages.slug, slug));
+  if (!page) return null;
+  const groups = await db.select().from(statusGroups).where(eq(statusGroups.pageId, page.id)).orderBy(asc(statusGroups.position));
+  const links = groups.length ? await db.select().from(statusGroupMonitors).where(inArray(statusGroupMonitors.groupId, groups.map((g) => g.id))).orderBy(asc(statusGroupMonitors.position)) : [];
+  const ids = [...new Set(links.map((l) => l.monitorId))];
+  const mons = ids.length ? await db.select().from(monitors).where(inArray(monitors.id, ids)) : [];
+  const windows = allWindows();
+  const bars = await dailyBars(ids, 90);
+  const monData = new Map<string, unknown>();
+  for (const m of mons) {
+    const b = bars[m.id];
+    const t = b.reduce((a, d) => a + d.total, 0);
+    const spark = await latencySeries(m.id, 24, 40);
+    monData.set(m.id, { id: m.id, name: m.name, status: m.paused ? "paused" : inMaintenance(m, windows) ? "maintenance" : m.status, uptime90: pct(b.reduce((a, d) => a + d.up, 0), t), bars: b, spark });
+  }
+  const all = await incidentsWithUpdates(Date.now() - 14 * DAY);
+  const mine = all.filter((i) => !i.pageId || i.pageId === page.id);
+  const active = mine.filter((i) => !i.resolvedAt);
+  const inMaint = (m: (typeof mons)[number]) => inMaintenance(m, windows);
+  const statuses = mons.filter((m) => !m.paused && !inMaint(m)).map((m) => m.status);
+  let overall: Overall = "operational";
+  if (statuses.includes("down")) overall = statuses.every((s) => s === "down") ? "outage" : "degraded";
+  if (active.some((i) => i.impact === "critical" || i.impact === "major")) overall = overall === "operational" ? "degraded" : overall;
+  if (active.some((i) => i.impact === "critical")) overall = "outage";
+  if (overall === "operational" && (active.some((i) => i.impact === "maintenance") || mons.some(inMaint))) overall = "maintenance";
+  return {
+    page: { slug: page.slug, title: page.title, description: page.description, logoUrl: page.logoUrl, footer: page.footer, customCss: page.customCss, theme: page.theme, layout: page.layout, accent: page.accent },
+    overall,
+    groups: groups.map((g) => ({ id: g.id, name: g.name, monitors: links.filter((l) => l.groupId === g.id).map((l) => monData.get(l.monitorId)).filter(Boolean) })),
+    maintenances: windows.filter((w) => w.endsAt > Date.now() && w.startsAt < Date.now() + 14 * DAY && mons.some((m) => windowCovers(w, m.id)))
+      .sort((a, b) => a.startsAt - b.startsAt).map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, endsAt: w.endsAt, active: windowActive(w) })),
+    activeIncidents: active, incidents: mine, generatedAt: Date.now(),
+  };
+}
+
+export async function latencyStats(monitorId: string, hours: number) {
+  const rows = await db.select({ l: checks.latency }).from(checks).where(and(eq(checks.monitorId, monitorId), gte(checks.ts, Date.now() - hours * 3600000)));
+  const v = rows.map((r) => r.l).filter((x): x is number => x != null).sort((a, b) => a - b);
+  if (!v.length) return null;
+  return { avg: Math.round(v.reduce((a, b) => a + b, 0) / v.length), min: v[0], max: v[v.length - 1], p95: v[Math.min(v.length - 1, Math.floor(v.length * 0.95))], checks: rows.length };
+}
