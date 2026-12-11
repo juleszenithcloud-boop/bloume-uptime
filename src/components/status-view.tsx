@@ -8,6 +8,7 @@ import { SubscribeForm } from "./subscribe-form";
 import { UnlockForm } from "./unlock-form";
 import { LiveStatus } from "./live-status";
 import { canViewPage, pageTitle } from "@/lib/pageaccess";
+import { LOGO_PX, LOGO_RADIUS, radiusCss, styleVars } from "@/lib/page-style";
 import { getT } from "@/lib/i18n-server";
 
 const BANNER = {
@@ -51,16 +52,17 @@ export async function StatusView({ slug }: { slug: string }) {
   if (!d) return null;
   const b = BANNER[d.overall];
   const { theme, layout, accent } = d.page;
+  const st = d.page.style;
   return (
     <>
-    {d.page.customCss && <style dangerouslySetInnerHTML={{ __html: d.page.customCss }} />}
-    <div className={cn("min-h-screen", `theme-${theme}`, "bg-bg text-fg")} style={{ ["--accent" as string]: rgb(accent) }}>
+    <style dangerouslySetInnerHTML={{ __html: radiusCss(st, ".sp-root") + (d.page.customCss ?? "") }} />
+    <div className={cn("sp-root min-h-screen", `theme-${theme}`, "bg-bg text-fg")} style={{ ["--accent" as string]: rgb(accent), ...styleVars(st) }}>
       <div className="glow">
         <main className="mx-auto max-w-3xl px-4 pb-16 pt-12">
-          <header className="mb-8 flex items-center gap-4">
-            {d.page.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={d.page.logoUrl} alt="" className="h-12 w-12 rounded-xl object-contain" />
-              : <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-lg font-bold text-white">{d.page.title.slice(0, 1).toUpperCase()}</div>}
-            <div><h1 className="text-2xl font-semibold tracking-tight">{d.page.title}</h1>{d.page.description && <p className="text-sm text-mute">{d.page.description}</p>}</div>
+          <header className={cn("mb-8 flex items-center gap-4", st.align === "center" && "flex-col text-center")}>
+            {d.page.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={d.page.logoUrl} alt="" style={{ height: LOGO_PX[st.logo], width: LOGO_PX[st.logo], borderRadius: LOGO_RADIUS[st.logoShape] }} className="object-contain" />
+              : <div style={{ height: LOGO_PX[st.logo], width: LOGO_PX[st.logo], borderRadius: LOGO_RADIUS[st.logoShape] }} className="flex items-center justify-center bg-accent text-lg font-bold text-white">{d.page.title.slice(0, 1).toUpperCase()}</div>}
+            <div>{st.showTitle && <h1 className="text-2xl font-semibold tracking-tight">{d.page.title}</h1>}{d.page.description && <p className="text-sm text-mute">{d.page.description}</p>}</div>
           </header>
           <div className={cn("mb-6 flex items-center gap-3 rounded-xl border px-5 py-4 text-lg font-medium", b.c)}><b.I className="h-6 w-6" />{t(b.t)}</div>
           {d.activeIncidents.map((i) => (

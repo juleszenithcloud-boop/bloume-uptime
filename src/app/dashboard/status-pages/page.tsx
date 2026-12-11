@@ -7,10 +7,12 @@ import { Modal, toast } from "@/components/overlay";
 import { TemplateThumb } from "@/components/template-thumb";
 import { STATUS_TEMPLATES, autoGroups, type StatusTemplate } from "@/lib/templates";
 import { useT } from "@/components/lang";
+import { PagePreview } from "@/components/page-preview";
+import { DEFAULT_STYLE, normalizeStyle, type PageStyle } from "@/lib/page-style";
 
 type P = { id: string; slug: string; title: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; domain: string; hasPassword?: boolean };
 type G = { name: string; monitorIds: string[] };
-type Form = { id?: string; title: string; slug: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; domain: string; hasPassword?: boolean; accessPassword?: string; clearPassword?: boolean; groups: G[] };
+type Form = { id?: string; title: string; slug: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; style?: PageStyle; domain: string; hasPassword?: boolean; accessPassword?: string; clearPassword?: boolean; groups: G[] };
 type Mon = { id: string; name: string; type: string };
 const move = <T,>(a: T[], i: number, d: number) => { const b = [...a]; const j = i + d; if (j < 0 || j >= b.length) return b; [b[i], b[j]] = [b[j], b[i]]; return b; };
 const THEMES = [["dark", "Dark"], ["midnight", "Midnight"], ["light", "Light"]], LAYOUTS = [["classic", "Classic"], ["compact", "Compact"], ["cards", "Cards"]];
@@ -22,8 +24,8 @@ export default function StatusPages() {
   const [step, setStep] = useState<null | "pick">(null);
   const [f, setF] = useState<Form | null>(null);
   const [err, setErr] = useState("");
-  const fromTemplate = (tp: StatusTemplate) => { setStep(null); setF({ title: "", slug: "", description: "", logoUrl: "", isHome: false, theme: tp.theme, layout: tp.layout, accent: tp.accent, footer: "", customCss: "", domain: "", groups: mons?.length ? autoGroups(tp, mons) : [{ name: Object.values(tp.groups)[0], monitorIds: [] }] }); };
-  const edit = async (id: string) => { const p = await api<Form>(`/api/status-pages/${id}`); setF(p); };
+  const fromTemplate = (tp: StatusTemplate) => { setStep(null); setF({ title: "", slug: "", description: "", logoUrl: "", isHome: false, theme: tp.theme, layout: tp.layout, accent: tp.accent, footer: "", customCss: "", style: DEFAULT_STYLE, domain: "", groups: mons?.length ? autoGroups(tp, mons) : [{ name: Object.values(tp.groups)[0], monitorIds: [] }] }); };
+  const edit = async (id: string) => { const p = await api<Form>(`/api/status-pages/${id}`); setF({ ...p, style: normalizeStyle(p.style) }); };
   const save = async (e: React.FormEvent) => { e.preventDefault(); setErr(""); try { await (f!.id ? api(`/api/status-pages/${f!.id}`, "PUT", f) : api("/api/status-pages", "POST", f)); setF(null); toast(t("Status page saved")); reload(); } catch (x) { setErr((x as Error).message); } };
   const setG = (gi: number, g: G) => setF({ ...f!, groups: f!.groups.map((x, i) => (i === gi ? g : x)) });
   const url = (slug: string) => `${window.location.origin}/status/${slug}`;
@@ -47,7 +49,24 @@ export default function StatusPages() {
           <Label>{t("Layout")}<Select value={f.layout} onChange={(e) => setF({ ...f, layout: e.target.value })}>{LAYOUTS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</Select></Label>
           <Label>{t("Accent color")}<input type="color" value={f.accent} onChange={(e) => setF({ ...f, accent: e.target.value })} className="h-9 w-full cursor-pointer rounded-md border border-line bg-panel p-1" /></Label>
         </div>
-        <TemplateThumb theme={f.theme as "dark"} layout={f.layout} accent={f.accent} />
+        <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
+          <div className="space-y-3 rounded-lg border border-line bg-panel2 p-4">
+            <div className="text-sm font-medium text-fg">🎨 {t("Design")}</div>
+            {(() => { const st = f.style ?? DEFAULT_STYLE; const ss = (p: Partial<PageStyle>) => setF({ ...f, style: { ...st, ...p } }); const opt = (k: keyof PageStyle, label: string, vals: [string, string][]) => (
+              <Label>{t(label)}<Select value={String(st[k])} onChange={(e) => ss({ [k]: e.target.value } as Partial<PageStyle>)}>{vals.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</Select></Label>); return (<>
+              <div className="grid grid-cols-2 gap-3">
+                {opt("radius", "Corners", [["sharp", "Sharp"], ["rounded", "Rounded"], ["pill", "Very round"]])}
+                {opt("font", "Font", [["sans", "Sans-serif"], ["serif", "Serif"], ["mono", "Monospace"]])}
+                {opt("align", "Header", [["left", "Left"], ["center", "Centered"]])}
+                {opt("logo", "Logo size", [["sm", "Small"], ["md", "Medium"], ["lg", "Large"]])}
+                {opt("logoShape", "Logo shape", [["square", "Square"], ["rounded", "Rounded"], ["circle", "Circle"]])}
+                <Label>{t("Background")}<div className="flex gap-2"><input type="color" value={st.bg || "#08090a"} onChange={(e) => ss({ bg: e.target.value })} className="h-9 w-12 cursor-pointer rounded-md border border-line bg-panel p-1" /><Button type="button" variant="ghost" onClick={() => ss({ bg: "" })}>{t("Theme default")}</Button></div></Label>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-mute"><input type="checkbox" checked={st.showTitle} onChange={(e) => ss({ showTitle: e.target.checked })} />{t("Show the title next to the logo")}</label>
+              <Button type="button" variant="ghost" onClick={() => setF({ ...f, style: DEFAULT_STYLE })}>{t("Reset design")}</Button></>); })()}
+          </div>
+          <PagePreview title={f.title} description={f.description} logoUrl={f.logoUrl} theme={f.theme} layout={f.layout} accent={f.accent} style={f.style ?? DEFAULT_STYLE} />
+        </div>
         <Label>{t("Custom domain")}<Input value={f.domain ?? ""} onChange={(e) => setF({ ...f, domain: e.target.value })} placeholder="status.example.com" /></Label>
         <Label>{t("Access password (private page)")}<Input type="password" autoComplete="new-password" value={f.accessPassword ?? ""} onChange={(e) => setF({ ...f, accessPassword: e.target.value, clearPassword: false })} placeholder={f.hasPassword ? t("Password set — type a new one to change it") : t("Leave empty for a public page")} /></Label>
         {f.hasPassword && !f.accessPassword && <label className="flex items-center gap-2 text-sm text-mute"><input type="checkbox" checked={!!f.clearPassword} onChange={(e) => setF({ ...f, clearPassword: e.target.checked })} />{t("Remove the password (make the page public)")}</label>}

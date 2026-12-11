@@ -47,7 +47,7 @@ export const statusPages = sqliteTable("status_pages", {
   id: id(), slug: text("slug").notNull().unique(), title: text("title").notNull(), description: text("description").notNull().default(""),
   logoUrl: text("logo_url").notNull().default(""),
   theme: text("theme").notNull().default("dark"), layout: text("layout").notNull().default("classic"), accent: text("accent").notNull().default("#7c83ff"),
-  domain: text("domain").notNull().default(""), accessPassword: text("access_password").notNull().default(""), footer: text("footer").notNull().default(""), customCss: text("custom_css").notNull().default(""), isHome: integer("is_home", { mode: "boolean" }).notNull().default(false),
+  domain: text("domain").notNull().default(""), accessPassword: text("access_password").notNull().default(""), footer: text("footer").notNull().default(""), style: text("style").notNull().default("{}"), customCss: text("custom_css").notNull().default(""), isHome: integer("is_home", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at").notNull().$defaultFn(now),
 });
 export const statusGroups = sqliteTable("status_groups", {

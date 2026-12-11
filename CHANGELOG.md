@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.1
+- **Status page design editor** with a live preview: corners, font, header alignment, logo size/shape, background colour, hide title (kept on export/import and AI reorganisation).
+
 ## 1.5.0
 - **AI probable cause** on every outage (correlates the failing monitor with the rest of the fleet) in alerts and status history, plus an "Explain this outage" button.
 - **Live status pages** (server-sent events): checks appear instantly, with a "Live" indicator.

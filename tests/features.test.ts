@@ -226,3 +226,20 @@ describe("web push", () => {
     expect(JSON.parse(wp.__sent[0].payload)).toMatchObject({ title: "t", url: "/dashboard" });
   });
 });
+
+import { normalizeStyle, DEFAULT_STYLE, radiusCss } from "@/lib/page-style";
+describe("page style", () => {
+  it("sanitises style input and persists it through savePage", async () => {
+    expect(normalizeStyle("garbage")).toEqual(DEFAULT_STYLE);
+    expect(normalizeStyle({ radius: "pill", font: "evil", bg: "red", showTitle: false })).toMatchObject({ radius: "pill", font: "sans", bg: "", showTitle: false });
+    expect(radiusCss(normalizeStyle({ radius: "sharp" }), ".x")).toContain("2px");
+    const { savePage } = await import("@/lib/pages");
+    const { getStatusPageData } = await import("@/lib/stats");
+    await savePage(null, { title: "Styled", slug: "styled", style: { radius: "sharp", font: "mono", bg: "#112233", align: "center" }, groups: [] });
+    expect((await getStatusPageData("styled"))!.page.style).toMatchObject({ radius: "sharp", font: "mono", bg: "#112233", align: "center" });
+    // an update that omits style (e.g. AI reorganisation) keeps it
+    const [p] = await db.select().from((await import("@/db")).statusPages).where(eq((await import("@/db")).statusPages.slug, "styled"));
+    await savePage(p.id, { title: "Styled 2", slug: "styled", groups: [] });
+    expect((await getStatusPageData("styled"))!.page.style.font).toBe("mono");
+  });
+});

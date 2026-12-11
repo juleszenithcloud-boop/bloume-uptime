@@ -25,6 +25,7 @@ function init() {
   addCol("status_pages", "layout", "TEXT NOT NULL DEFAULT 'classic'");
   addCol("status_pages", "accent", "TEXT NOT NULL DEFAULT '#7c83ff'");
   addCol("status_pages", "footer", "TEXT NOT NULL DEFAULT ''");
+  addCol("status_pages", "style", "TEXT NOT NULL DEFAULT '{}'");
   addCol("status_pages", "custom_css", "TEXT NOT NULL DEFAULT ''");
   addCol("monitors", "maintenance_until", "INTEGER");
   addCol("incidents", "auto", "INTEGER NOT NULL DEFAULT 0");

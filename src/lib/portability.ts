@@ -3,7 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { parseMonitorInput } from "./monitor-input";
 import { savePage } from "./pages";
 
-export const VERSION = "1.5.0";
+export const VERSION = "1.5.1";
 
 export async function exportAll() {
   const ms = await db.select().from(monitors);
@@ -16,7 +16,7 @@ export async function exportAll() {
       const links = await db.select().from(statusGroupMonitors).where(eq(statusGroupMonitors.groupId, g.id)).orderBy(asc(statusGroupMonitors.position));
       gs.push({ name: g.name, monitors: links.map((l) => l.monitorId) });
     }
-    out.push({ title: p.title, slug: p.slug, description: p.description, logoUrl: p.logoUrl, theme: p.theme, layout: p.layout, accent: p.accent, footer: p.footer, customCss: p.customCss, isHome: p.isHome, groups: gs });
+    out.push({ title: p.title, slug: p.slug, description: p.description, logoUrl: p.logoUrl, theme: p.theme, style: p.style, layout: p.layout, accent: p.accent, footer: p.footer, customCss: p.customCss, isHome: p.isHome, groups: gs });
   }
   return {
     version: VERSION, exportedAt: new Date().toISOString(),

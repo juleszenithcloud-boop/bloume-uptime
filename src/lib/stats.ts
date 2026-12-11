@@ -1,3 +1,4 @@
+import { normalizeStyle } from "./page-style";
 import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { db, checks, dailyStats, monitors, incidents, incidentUpdates, statusPages, statusGroups, statusGroupMonitors } from "@/db";
 import { dayKey, fillDays, pct } from "./utils";
@@ -74,7 +75,7 @@ export async function getStatusPageData(slug: string) {
   if (active.some((i) => i.impact === "critical")) overall = "outage";
   if (overall === "operational" && (active.some((i) => i.impact === "maintenance") || mons.some(inMaint))) overall = "maintenance";
   return {
-    page: { slug: page.slug, title: page.title, description: page.description, logoUrl: page.logoUrl, footer: page.footer, customCss: page.customCss, theme: page.theme, layout: page.layout, accent: page.accent },
+    page: { slug: page.slug, title: page.title, description: page.description, logoUrl: page.logoUrl, footer: page.footer, customCss: page.customCss, style: normalizeStyle(page.style), theme: page.theme, layout: page.layout, accent: page.accent },
     overall,
     groups: groups.map((g) => ({ id: g.id, name: g.name, monitors: links.filter((l) => l.groupId === g.id).map((l) => monData.get(l.monitorId)).filter(Boolean) })),
     maintenances: windows.filter((w) => w.endsAt > Date.now() && w.startsAt < Date.now() + 14 * DAY && mons.some((m) => windowCovers(w, m.id)))
