@@ -549,5 +549,7 @@ export const FR_DICT: Record<string, string> = {
  "Large": "Grand",
  "Logo shape": "Forme du logo",
  "Square": "Carré",
- "Circle": "Cercle"
+ "Circle": "Cercle",
+ "Location on the map": "Emplacement sur la carte",
+ "Choose a city…": "Choisir une ville…"
 };

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db, settings } from "@/db";
-export const DEFAULTS = { autoIncidents: "false", autoIncidentImpact: "major", repeatMinutes: "0", weeklyDigest: "false", lastDigest: "", geminiKey: "", geminiModel: "gemini-2.5-flash", aiEmails: "false", aiLanguage: "en", aiRootCause: "false", vapidPublic: "", vapidPrivate: "", escalation: "[]", brandName: "", brandLogoUrl: "", monthlyReport: "false", lastMonthly: "", tvToken: "", lastBackup: "", hubRegion: "Primary" } as const;
+export const DEFAULTS = { autoIncidents: "false", autoIncidentImpact: "major", repeatMinutes: "0", weeklyDigest: "false", lastDigest: "", geminiKey: "", geminiModel: "gemini-2.5-flash", aiEmails: "false", aiLanguage: "en", aiRootCause: "false", vapidPublic: "", vapidPrivate: "", escalation: "[]", brandName: "", brandLogoUrl: "", monthlyReport: "false", lastMonthly: "", tvToken: "", lastBackup: "", hubRegion: "Primary", hubLat: "", hubLon: "" } as const;
 export type SettingKey = keyof typeof DEFAULTS;
 export function getSetting(key: SettingKey): string {
   return db.select().from(settings).where(eq(settings.key, key)).get()?.value ?? DEFAULTS[key];

@@ -49,6 +49,8 @@ function init() {
   addCol("monitors", "json_expected", "TEXT NOT NULL DEFAULT ''");
   addCol("status_pages", "access_password", "TEXT NOT NULL DEFAULT ''");
   addCol("events", "analysis", "TEXT");
+  addCol("probes", "lat", "REAL");
+  addCol("probes", "lon", "REAL");
   addCol("monitors", "multi", "INTEGER NOT NULL DEFAULT 0");
   addCol("sessions", "ua", "TEXT NOT NULL DEFAULT ''");
   return { sqlite, db: drizzle(sqlite, { schema }) };

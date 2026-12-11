@@ -48,6 +48,9 @@ Single process · Next.js 15 + SQLite · no Redis, no external worker · English
 <td><img src="docs/images/incident-ai-draft.png" alt="Incident drafted with AI"><br><sub><b>Draft with AI</b> — rough notes in, clean public incident message out (simulated output)</sub></td>
 </tr>
 <tr>
+<td colspan="2"><img src="docs/images/status-world-map.png" alt="Status page with world map"><br><sub><b>Multi-region</b> — remote probes vote by majority and appear on a world map (simulated demo data).</sub></td>
+</tr>
+<tr>
 <td colspan="2"><img src="docs/images/dashboard-fr.png" alt="French interface"><br><sub>Fully bilingual: the interface switches between English and French</sub></td>
 </tr>
 </table>

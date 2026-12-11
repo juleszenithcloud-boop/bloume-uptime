@@ -77,6 +77,15 @@ export async function getStatusPageData(slug: string) {
   return {
     page: { slug: page.slug, title: page.title, description: page.description, logoUrl: page.logoUrl, footer: page.footer, customCss: page.customCss, style: normalizeStyle(page.style), theme: page.theme, layout: page.layout, accent: page.accent },
     overall,
+    locations: (() => {
+      const m = new Map<string, { name: string; lat: number; lon: number; up: boolean; latency: number | null }>();
+      for (const md of monData.values()) for (const r of (md as { regions?: { name: string; up: boolean; latency: number | null; lat: number | null; lon: number | null }[] }).regions ?? []) {
+        if (r.lat == null || r.lon == null) continue;
+        const cur = m.get(r.name);
+        m.set(r.name, { name: r.name, lat: r.lat, lon: r.lon, up: (cur?.up ?? true) && r.up, latency: cur?.latency != null && r.latency != null ? Math.round((cur.latency + r.latency) / 2) : r.latency ?? cur?.latency ?? null });
+      }
+      return [...m.values()];
+    })(),
     groups: groups.map((g) => ({ id: g.id, name: g.name, monitors: links.filter((l) => l.groupId === g.id).map((l) => monData.get(l.monitorId)).filter(Boolean) })),
     maintenances: windows.filter((w) => w.endsAt > Date.now() && w.startsAt < Date.now() + 14 * DAY && mons.some((m) => windowCovers(w, m.id)))
       .sort((a, b) => a.startsAt - b.startsAt).map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, endsAt: w.endsAt, active: windowActive(w) })),

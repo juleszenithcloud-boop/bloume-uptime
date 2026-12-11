@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, primaryKey } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, primaryKey } from "drizzle-orm/sqlite-core";
 
 const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
 const now = () => Date.now();
@@ -86,7 +86,7 @@ export const alerts = sqliteTable("alerts", { id: id(), monitorId: text("monitor
   ackedAt: integer("acked_at"), ackedBy: text("acked_by"), stepsSent: integer("steps_sent").notNull().default(0), resolvedAt: integer("resolved_at") });
 export const pushSubscriptions = sqliteTable("push_subscriptions", { id: id(), endpoint: text("endpoint").notNull().unique(), p256dh: text("p256dh").notNull(), auth: text("auth").notNull(), userEmail: text("user_email").notNull().default(""), createdAt: integer("created_at").notNull().$defaultFn(now) });
 export const externalRefs = sqliteTable("external_refs", { id: id(), channelId: text("channel_id").notNull(), monitorId: text("monitor_id").notNull(), ref: text("ref").notNull() });
-export const probes = sqliteTable("probes", { id: id(), name: text("name").notNull(), region: text("region").notNull().default(""), tokenHash: text("token_hash").notNull().unique(), lastSeen: integer("last_seen"), createdAt: integer("created_at").notNull().$defaultFn(now) });
+export const probes = sqliteTable("probes", { id: id(), name: text("name").notNull(), region: text("region").notNull().default(""), lat: real("lat"), lon: real("lon"), tokenHash: text("token_hash").notNull().unique(), lastSeen: integer("last_seen"), createdAt: integer("created_at").notNull().$defaultFn(now) });
 export const probeResults = sqliteTable("probe_results", { monitorId: text("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }), probeId: text("probe_id").notNull(), ts: integer("ts").notNull(),
   up: integer("up", { mode: "boolean" }).notNull(), latency: integer("latency"), error: text("error") }, (t) => ({ pk: primaryKey({ columns: [t.monitorId, t.probeId] }) }));
 export const settings = sqliteTable("settings", { key: text("key").primaryKey(), value: text("value").notNull() });

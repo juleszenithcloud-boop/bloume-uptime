@@ -95,3 +95,26 @@ describe("remote probes & quorum", () => {
     expect(mon.regions.map((r) => r.name).sort()).toEqual(["Paris", "Sydney"]);
   });
 });
+
+import { landDots, CITIES } from "@/lib/world";
+describe("world map", () => {
+  it("rasterises land and exposes coordinates of check locations on the status page", async () => {
+    const dots = landDots(3);
+    expect(dots.length).toBeGreaterThan(500);
+    const has = (lon: number, lat: number) => dots.some(([x, y]) => Math.abs(x - lon) <= 2 && Math.abs(y - lat) <= 2);
+    expect(has(2, 48)).toBe(true);      // France
+    expect(has(-100, 40)).toBe(true);   // USA
+    expect(has(-30, 0)).toBe(false);    // Atlantic
+    expect(has(-150, -20)).toBe(false); // Pacific
+    expect(CITIES.every((c) => Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180)).toBe(true);
+    setSetting("hubRegion", "Paris"); setSetting("hubLat", "48.86"); setSetting("hubLon", "2.35");
+    const p = createProbe("tok", "Tokyo", 35.68, 139.69);
+    expect(createProbe("bad", "Nowhere", 999, "x").probe.lat).toBeNull();
+    const m = await mk({ name: "mapped", multi: true });
+    saveLocation(m.id, p.probe.id, { up: false, latency: null, error: "x" });
+    recordResult(m, { up: true, latency: 30 });
+    await savePage(null, { title: "Map", slug: "map", groups: [{ name: "g", monitorIds: [m.id] }] });
+    const d = await getStatusPageData("map");
+    expect(d!.locations.map((l) => [l.name, l.up]).sort()).toEqual([["Paris", true], ["Tokyo", false]]);
+  });
+});

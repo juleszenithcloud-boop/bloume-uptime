@@ -7,9 +7,10 @@ import { getSetting } from "./settings";
 export const HUB = "hub";
 type Monitor = typeof monitors.$inferSelect;
 
-export function createProbe(name: string, region: string) {
+const coord = (v: unknown, max: number) => { const n = typeof v === "number" ? v : v === "" || v == null ? NaN : Number(v); return Number.isFinite(n) && Math.abs(n) <= max ? n : null; };
+export function createProbe(name: string, region: string, lat?: unknown, lon?: unknown) {
   const token = "bu_probe_" + crypto.randomBytes(24).toString("base64url");
-  const row = db.insert(probes).values({ name: name.trim().slice(0, 40), region: region.trim().slice(0, 40), tokenHash: sha256(token) }).returning().get();
+  const row = db.insert(probes).values({ name: name.trim().slice(0, 40), region: region.trim().slice(0, 40), lat: coord(lat, 90), lon: coord(lon, 180), tokenHash: sha256(token) }).returning().get();
   return { probe: row, token };
 }
 export function authProbe(header: string | null) {
@@ -33,6 +34,11 @@ export function saveLocation(monitorId: string, probeId: string, r: { up: boolea
     .onConflictDoUpdate({ target: [probeResults.monitorId, probeResults.probeId], set: { ts: now, up: r.up, latency: r.latency, error: r.error ?? null } }).run();
 }
 
+export function locationInfo(probeId: string): { name: string; lat: number | null; lon: number | null } {
+  if (probeId === HUB) { const la = coord(getSetting("hubLat"), 90), lo = coord(getSetting("hubLon"), 180); return { name: getSetting("hubRegion") || "Primary", lat: la, lon: lo }; }
+  const p = db.select().from(probes).where(eq(probes.id, probeId)).get();
+  return p ? { name: p.region || p.name, lat: p.lat, lon: p.lon } : { name: "?", lat: null, lon: null };
+}
 export function locationName(probeId: string) {
   if (probeId === HUB) return getSetting("hubRegion") || "Primary";
   const p = db.select().from(probes).where(eq(probes.id, probeId)).get();
@@ -53,6 +59,6 @@ export function quorum(monitorId: string, intervalSec: number, now = Date.now())
 
 export function regionsFor(monitorId: string, intervalSec: number, now = Date.now()) {
   return db.select().from(probeResults).where(and(eq(probeResults.monitorId, monitorId), gte(probeResults.ts, now - Math.max(intervalSec * 3000, 180000)))).all()
-    .map((r) => ({ name: locationName(r.probeId), up: r.up, latency: r.latency })).sort((a, b) => a.name.localeCompare(b.name));
+    .map((r) => { const i = locationInfo(r.probeId); return { name: i.name, up: r.up, latency: r.latency, lat: i.lat, lon: i.lon }; }).sort((a, b) => a.name.localeCompare(b.name));
 }
 export type MonitorRow = Monitor;

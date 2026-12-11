@@ -15,6 +15,7 @@ export const PUT = withAuth(async (req: NextRequest) => {
   if (b.aiEmails !== undefined) setSetting("aiEmails", b.aiEmails ? "true" : "false");
   if (typeof b.brandName === "string") setSetting("brandName", b.brandName.trim().slice(0, 60));
   if (typeof b.brandLogoUrl === "string") setSetting("brandLogoUrl", /^https:\/\//.test(b.brandLogoUrl.trim()) || !b.brandLogoUrl.trim() ? b.brandLogoUrl.trim().slice(0, 300) : getSetting("brandLogoUrl"));
+  for (const k of ["hubLat", "hubLon"] as const) if (b[k] !== undefined) { const n = Number(b[k]); setSetting(k, b[k] === "" || b[k] === null ? "" : Number.isFinite(n) && Math.abs(n) <= (k === "hubLat" ? 90 : 180) ? String(n) : getSetting(k)); }
   if (typeof b.hubRegion === "string" && b.hubRegion.trim()) setSetting("hubRegion", b.hubRegion.trim().slice(0, 30));
   if (b.monthlyReport !== undefined) setSetting("monthlyReport", b.monthlyReport ? "true" : "false");
   if (b.aiRootCause !== undefined) setSetting("aiRootCause", b.aiRootCause ? "true" : "false");

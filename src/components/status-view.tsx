@@ -7,6 +7,7 @@ import { AutoRefresh } from "./auto-refresh";
 import { SubscribeForm } from "./subscribe-form";
 import { UnlockForm } from "./unlock-form";
 import { LiveStatus } from "./live-status";
+import { WorldMap } from "./world-map";
 import { canViewPage, pageTitle } from "@/lib/pageaccess";
 import { LOGO_PX, LOGO_RADIUS, radiusCss, styleVars } from "@/lib/page-style";
 import { getT } from "@/lib/i18n-server";
@@ -20,7 +21,7 @@ const BANNER = {
 const IMPACT: Record<string, string> = { minor: "text-warn", major: "text-orange-500", critical: "text-bad", maintenance: "text-accent" };
 const LABEL: Record<string, string> = { investigating: "Investigating", identified: "Identified", monitoring: "Monitoring", resolved: "Resolved" };
 type Bar = { day: string; total: number; up: number; level: string };
-type Mon = { regions?: { name: string; up: boolean; latency: number | null }[]; id: string; name: string; status: string; uptime90: number | null; bars: Bar[]; spark: { ts: number; latency: number | null; up: boolean }[] };
+type Mon = { regions?: { name: string; up: boolean; latency: number | null; lat?: number | null; lon?: number | null }[]; id: string; name: string; status: string; uptime90: number | null; bars: Bar[]; spark: { ts: number; latency: number | null; up: boolean }[] };
 const STATE: Record<string, string> = { up: "Operational", degraded: "Degraded", down: "Down", pending: "Pending", paused: "Paused", maintenance: "Maintenance" };
 
 const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return `${n >> 16} ${(n >> 8) & 255} ${n & 255}`; };
@@ -65,6 +66,7 @@ export async function StatusView({ slug }: { slug: string }) {
             <div>{st.showTitle && <h1 className="text-2xl font-semibold tracking-tight">{d.page.title}</h1>}{d.page.description && <p className="text-sm text-mute">{d.page.description}</p>}</div>
           </header>
           <div className={cn("mb-6 flex items-center gap-3 rounded-xl border px-5 py-4 text-lg font-medium", b.c)}><b.I className="h-6 w-6" />{t(b.t)}</div>
+          {d.locations.length > 1 && <section className="mb-6 rounded-xl border border-line bg-panel p-4"><WorldMap points={d.locations} /><div className="mt-2 flex flex-wrap justify-center gap-3 text-xs text-mute">{d.locations.map((l) => <span key={l.name} className="inline-flex items-center gap-1"><span className={`h-2 w-2 rounded-full ${l.up ? "bg-ok" : "bg-bad"}`} />{l.name}</span>)}</div></section>}
           {d.activeIncidents.map((i) => (
             <section key={i.id} className="mb-4 rounded-xl border border-line bg-panel p-5">
               <div className="flex items-center justify-between"><h2 className="font-medium">📌 {i.title}</h2><span className={cn("text-xs font-semibold uppercase", IMPACT[i.impact])}>{t(i.impact)}</span></div>

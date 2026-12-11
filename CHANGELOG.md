@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.2
+- **World map** of check locations on status pages (dot-matrix SVG, no external data); city presets for probes and the main server.
+
 ## 1.5.1
 - **Status page design editor** with a live preview: corners, font, header alignment, logo size/shape, background colour, hide title (kept on export/import and AI reorganisation).
 
