@@ -243,3 +243,54 @@ describe("page style", () => {
     expect((await getStatusPageData("styled"))!.page.style.font).toBe("mono");
   });
 });
+
+describe("Jira and Linear", () => {
+  const log: { url: string; body: any; auth: string }[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const route = (h: (url: string, body: any) => unknown) => vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    log.push({ url: String(url), body, auth: String((init.headers as Record<string, string>).authorization) });
+    return new Response(JSON.stringify(h(String(url), body) ?? {}), { status: 200 });
+  }));
+  const base = { kind: "down" as const, monitor: "API", monitorId: "mj", target: "https://x.io", message: "boom", at: 5 };
+
+  it("Jira: creates an issue on down, comments and transitions to Done on recovery", async () => {
+    log.length = 0;
+    route((url) => (url.endsWith("/issue") ? { key: "OPS-7" } : url.endsWith("/transitions") ? { transitions: [{ id: "11", to: { statusCategory: { key: "indeterminate" } } }, { id: "31", to: { statusCategory: { key: "done" } } }] } : {}));
+    const [c] = await db.insert(channels).values({ name: "jira", type: "jira", config: "{}" }).returning();
+    const cfg = { domain: "https://Acme.atlassian.net/", email: "a@b.c", token: "tk", project: "OPS" };
+    await sendToChannel("jira", cfg, { ...base, channelId: c.id });
+    expect(log[0].url).toBe("https://acme.atlassian.net/rest/api/3/issue");
+    expect(log[0].auth).toBe("Basic " + Buffer.from("a@b.c:tk").toString("base64"));
+    expect(log[0].body.fields).toMatchObject({ project: { key: "OPS" }, issuetype: { name: "Task" } });
+    await sendToChannel("jira", cfg, { ...base, kind: "up", channelId: c.id });
+    expect(log.slice(1).map((l) => l.url.replace(/^.*\/api\/3/, ""))).toEqual(["/issue/OPS-7/comment", "/issue/OPS-7/transitions", "/issue/OPS-7/transitions"]);
+    expect(log.at(-1)!.body).toEqual({ transition: { id: "31" } });
+    await expect(sendToChannel("jira", { ...cfg, domain: "not a host" }, base)).rejects.toThrow("Invalid Jira domain");
+    vi.unstubAllGlobals();
+  });
+
+  it("Linear: resolves the team key, creates an issue, then completes it", async () => {
+    log.length = 0;
+    route((_u, b) => {
+      const q = String(b.query);
+      if (q.includes("teams(filter")) return { data: { teams: { nodes: [{ id: "11111111-1111-1111-1111-111111111111" }] } } };
+      if (q.includes("issueCreate")) return { data: { issueCreate: { success: true, issue: { id: "iss-1", identifier: "ENG-3" } } } };
+      if (q.includes("states")) return { data: { team: { states: { nodes: [{ id: "s1", type: "started" }, { id: "s2", type: "completed" }] } } } };
+      return { data: {} };
+    });
+    const [c] = await db.insert(channels).values({ name: "lin", type: "linear", config: "{}" }).returning();
+    const cfg = { token: "lin_api_x", team: "eng" };
+    await sendToChannel("linear", cfg, { ...base, monitorId: "ml", channelId: c.id });
+    expect(log.every((l) => l.url === "https://api.linear.app/graphql" && l.auth === "lin_api_x")).toBe(true);
+    const created = log.find((l) => String(l.body.query).includes("issueCreate"))!;
+    expect(created.body.variables.i).toMatchObject({ teamId: "11111111-1111-1111-1111-111111111111", priority: 2 });
+    log.length = 0;
+    await sendToChannel("linear", cfg, { ...base, monitorId: "ml", kind: "up", channelId: c.id });
+    const upd = log.find((l) => String(l.body.query).includes("issueUpdate"))!;
+    expect(upd.body.variables).toEqual({ id: "iss-1", s: "s2" });
+    log.length = 0;
+    await sendToChannel("linear", cfg, { ...base, monitorId: "ml", kind: "up", channelId: c.id }); // nothing tracked any more
+    expect(log.length).toBe(0);
+    vi.unstubAllGlobals();
+  });
+});

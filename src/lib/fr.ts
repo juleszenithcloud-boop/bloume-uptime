@@ -551,5 +551,14 @@ export const FR_DICT: Record<string, string> = {
  "Square": "Carré",
  "Circle": "Cercle",
  "Location on the map": "Emplacement sur la carte",
- "Choose a city…": "Choisir une ville…"
+ "Choose a city…": "Choisir une ville…",
+ "Invalid Jira domain": "Domaine Jira invalide",
+ "Linear team not found": "Équipe Linear introuvable",
+ "Jira domain (acme.atlassian.net)": "Domaine Jira (acme.atlassian.net)",
+ "Atlassian account email": "E-mail du compte Atlassian",
+ "Jira API token": "Jeton API Jira",
+ "Project key (e.g. OPS)": "Clé du projet (ex. OPS)",
+ "Issue type (default: Task)": "Type de ticket (défaut : Task)",
+ "Linear API key": "Clé API Linear",
+ "Team key (e.g. ENG) or ID": "Clé d'équipe (ex. ENG) ou ID"
 };

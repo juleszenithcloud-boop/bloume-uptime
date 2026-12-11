@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.0
+- **Jira Cloud and Linear** channels: an issue is opened when a monitor goes down and resolved (commented + moved to Done) on recovery.
+
 ## 1.5.2
 - **World map** of check locations on status pages (dot-matrix SVG, no external data); city presets for probes and the main server.
 

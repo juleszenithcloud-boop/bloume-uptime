@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, channels, externalRefs } from "@/db";
 import { and } from "drizzle-orm";
 import { sendPushAll } from "./push";
+import { jira, linear } from "./trackers";
 import { hmacSign } from "./utils";
 
 export type NotifyEvent = {
@@ -74,6 +75,8 @@ export async function sendToChannel(type: string, cfg: Record<string, string>, e
       if (ev.kind === "up") { const r = await fetch(`https://${host}/v2/alerts/${encodeURIComponent(alias)}/close?identifierType=alias`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}", signal: AbortSignal.timeout(10000) }); if (!r.ok && r.status !== 404) throw new Error(`HTTP ${r.status}`); return; }
       return post(`https://${host}/v2/alerts`, { message: `${ev.monitor} is ${ev.kind === "down" ? "DOWN" : ev.kind}`.slice(0, 130), alias, description: `${ev.message}\n${ev.target ?? ""}`, priority: ev.kind === "down" ? "P2" : "P4", source: "bloume-uptime" }, headers);
     }
+    case "jira": return jira(cfg, ev);
+    case "linear": return linear(cfg, ev);
     case "github": {
       const api = `https://api.github.com/repos/${cfg.repo}`;
       const headers = { authorization: `Bearer ${cfg.token}`, accept: "application/vnd.github+json", "user-agent": "bloume-uptime", "x-github-api-version": "2022-11-28" };
