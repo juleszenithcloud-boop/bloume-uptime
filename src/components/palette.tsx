@@ -7,7 +7,7 @@ type Item = { label: string; hint: string; href: string };
 const PAGES: Item[] = [
   { label: "Overview", hint: "Page", href: "/dashboard" }, { label: "Monitors", hint: "Page", href: "/dashboard/monitors" },
   { label: "Status pages", hint: "Page", href: "/dashboard/status-pages" }, { label: "Incidents", hint: "Page", href: "/dashboard/incidents" },
-  { label: "Maintenance", hint: "Page", href: "/dashboard/maintenance" }, { label: "Notifications", hint: "Page", href: "/dashboard/notifications" }, { label: "AI assistant", hint: "Page", href: "/dashboard/ai" }, { label: "Security", hint: "Page", href: "/dashboard/security" }, { label: "Settings", hint: "Page", href: "/dashboard/settings" },
+  { label: "Maintenance", hint: "Page", href: "/dashboard/maintenance" }, { label: "Notifications", hint: "Page", href: "/dashboard/notifications" }, { label: "Probes", hint: "Page", href: "/dashboard/probes" }, { label: "AI assistant", hint: "Page", href: "/dashboard/ai" }, { label: "Security", hint: "Page", href: "/dashboard/security" }, { label: "Settings", hint: "Page", href: "/dashboard/settings" },
 ];
 export function Palette() {
   const t = useT();

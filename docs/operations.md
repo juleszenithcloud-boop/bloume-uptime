@@ -11,6 +11,8 @@
 | `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
 | `BU_DISABLE_ENGINE` | `false` | `true` stops the check scheduler (demo data / read-only copies) |
 | `APP_SECRET` | auto (`data/.secret`) | Secret used to encrypt stored credentials (Gemini key). Set it explicitly for multi-instance / stateless deployments |
+| `AUTO_BACKUP` | `true` | `false` disables the daily SQLite copy in `data/backups/` |
+| `BACKUP_KEEP_DAYS` | `7` | Number of daily backups kept |
 | `PUBLIC_URL` | `http://localhost:3000` | Used in subscriber emails |
 
 ## Backups

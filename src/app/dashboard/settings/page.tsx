@@ -10,6 +10,25 @@ type K = { id: string; name: string; prefix: string; createdAt: number; lastUsed
 type Sys = { version: string; node: string; uptimeSec: number; dbBytes: number; checks: number; monitors: number; retentionDays: number };
 const H2 = ({ children }: { children: React.ReactNode }) => <h2 className="mb-3 mt-8 text-sm font-semibold text-fg">{children}</h2>;
 
+function TvCard() {
+  const t = useT();
+  const { data, reload } = useApi<{ token: string }>("/api/tv-token");
+  const url = data?.token && typeof window !== "undefined" ? `${window.location.origin}/tv/${data.token}` : "";
+  const act = async (action: string) => { await api("/api/tv-token", "POST", { action }); reload(); };
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-mute">{t("A full-screen, read-only wall display for your team's TV (auto-refresh). The secret link needs no login: treat it like a password.")}</p>
+      {url && <code className="block break-all rounded-md bg-panel2 p-3 text-xs text-accent">{url}</code>}
+      <div className="flex flex-wrap gap-2">
+        {url && <Button type="button" variant="ghost" onClick={() => { navigator.clipboard.writeText(url); toast(t("Link copied")); }}>{t("Copy link")}</Button>}
+        {url && <a href={url} target="_blank"><Button type="button" variant="ghost">{t("Open")}</Button></a>}
+        <Button type="button" onClick={() => act("regenerate")}>{url ? t("Regenerate link") : t("Enable TV mode")}</Button>
+        {url && <Button type="button" variant="danger" onClick={() => act("disable")}>{t("Disable")}</Button>}
+      </div>
+    </div>
+  );
+}
+
 export default function Settings() {
   const t = useT();
   const { data: keys, reload } = useApi<K[]>("/api/api-keys");
@@ -37,6 +56,20 @@ export default function Settings() {
         <label className="flex items-center justify-between gap-4 text-sm"><span><b className="text-fg">{t("Weekly digest")}</b><br /><span className="text-mute">{t("Every Monday, send uptime stats to your email channels.")}</span></span>
           <input type="checkbox" className="h-4 w-4" checked={st?.weeklyDigest === "true"} onChange={(e) => save({ weeklyDigest: e.target.checked })} /></label>
       </Card>
+
+      <H2>{t("Reports & branding")}</H2>
+      <Card className="space-y-4 p-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Label>{t("Brand name (reports)")}<Input defaultValue={(st as unknown as { brandName?: string })?.brandName} key={(st as unknown as { brandName?: string })?.brandName ?? "b"} onBlur={(e) => save({ brandName: e.target.value })} placeholder="Acme Inc." /></Label>
+          <Label>{t("Logo URL (https, PNG or JPEG)")}<Input defaultValue={(st as unknown as { brandLogoUrl?: string })?.brandLogoUrl} key={(st as unknown as { brandLogoUrl?: string })?.brandLogoUrl ?? "l"} onBlur={(e) => save({ brandLogoUrl: e.target.value })} placeholder="https://…/logo.png" /></Label>
+        </div>
+        <label className="flex items-center justify-between gap-4 text-sm"><span><b className="text-fg">{t("Monthly PDF report")}</b><br /><span className="text-mute">{t("On the 1st of each month, email last month's availability report (PDF) to your email channels.")}</span></span>
+          <input type="checkbox" className="h-4 w-4" checked={(st as unknown as { monthlyReport?: string })?.monthlyReport === "true"} onChange={(e) => save({ monthlyReport: e.target.checked })} /></label>
+        <a href={`/api/reports/sla-pdf?month=${new Date().toISOString().slice(0, 7)}`}><Button type="button" variant="ghost"><Download className="h-4 w-4" />{t("Download PDF report (this month)")}</Button></a>
+      </Card>
+
+      <H2>{t("TV mode")}</H2>
+      <Card className="p-5"><TvCard /></Card>
 
       <H2>{t("Account")}</H2>
       <Card className="p-5"><form className="grid gap-4 sm:grid-cols-3" onSubmit={async (e) => { e.preventDefault(); try { await api("/api/account", "PUT", acc); toast(t("Account updated")); setAcc({ currentPassword: "", newPassword: "", email: "" }); } catch (x) { toast((x as Error).message, false); } }}>

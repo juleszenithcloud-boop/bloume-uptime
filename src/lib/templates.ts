@@ -10,6 +10,8 @@ export const MONITOR_PRESETS: MonitorPreset[] = [
   { id: "mysql", name: "MySQL", emoji: "🐬", desc: "TCP 3306", values: { type: "tcp", target: "", port: 3306, name: "MySQL" } },
   { id: "ping", name: "Ping", emoji: "📡", desc: "ICMP (TCP fallback)", values: { type: "ping", target: "", name: "Server ping" } },
   { id: "dns", name: "DNS record", emoji: "🧭", desc: "A / MX / TXT / NS resolution", values: { type: "dns", target: "", method: "A", name: "DNS" } },
+  { id: "domain", name: "Domain expiry", emoji: "📅", desc: "Warns before your domain expires", values: { type: "domain", target: "", keyword: "30", intervalSec: 86400, name: "Domain" } },
+  { id: "flow", name: "API flow", emoji: "🔀", desc: "Login → call → assert (multi-step)", values: { type: "flow", name: "User journey", body: "" } },
   { id: "cron", name: "Cron / Heartbeat", emoji: "💓", desc: "Your script pings us", values: { type: "push", name: "Nightly job", intervalSec: 3600 } },
 ];
 

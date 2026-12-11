@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0
+- **AI probable cause** on every outage (correlates the failing monitor with the rest of the fleet) in alerts and status history, plus an "Explain this outage" button.
+- **Live status pages** (server-sent events): checks appear instantly, with a "Live" indicator.
+- **Web Push notifications** (PWA service worker, VAPID keys generated automatically).
+- **On-call escalation** with acknowledge links and an "Open alerts" panel; new channels: **SMS and voice calls (Twilio)**, **PagerDuty**, **Opsgenie**, **GitHub issues** (opened on down, closed on recovery).
+- **Remote probes** (single-file agent `probe.mjs`) with **majority voting** across locations and per-region results on status pages.
+- **Multi-step API flows** (login → call → assert, with value extraction) and **domain expiry** monitors (RDAP).
+- **PDF SLA reports** with your branding, optional **monthly email**; **TV mode** wall display; **daily automatic DB backups**.
+- Deploy files for **Render, Fly.io and Railway**; the Docker image now fixes volume ownership itself.
+
 ## 1.4.0
 - **AI assistant (Google Gemini)**: bring your own API key (Settings → AI assistant). *Reorganise everything* (clean names, tags, regrouped status pages — reviewed before applying), *Analyse my setup* (SRE-style audit), incident / update drafting from rough notes, optional AI-written subscriber emails and weekly digest.
 - Credentials are encrypted at rest (AES-256-GCM, key from `APP_SECRET` or `data/.secret`) and never returned to the browser; prompts never contain credentials, headers, tokens or query strings; model output is validated and previewed before it changes anything.

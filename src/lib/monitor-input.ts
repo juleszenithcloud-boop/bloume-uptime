@@ -1,4 +1,5 @@
 import { parseHeaders } from "./utils";
+import { parseFlow } from "./checks";
 
 export function parseMonitorInput(b: Record<string, unknown>, partial = false) {
   const o: Record<string, unknown> = {};
@@ -20,11 +21,13 @@ export function parseMonitorInput(b: Record<string, unknown>, partial = false) {
   if (b.port !== undefined) o.port = b.port === null || b.port === "" ? null : Math.min(65535, Math.max(1, Math.round(Number(b.port)) || 1));
   num("intervalSec", 10, 86400); num("timeoutMs", 1000, 60000); num("retries", 0, 5);
   if (b.maintenanceUntil !== undefined) o.maintenanceUntil = b.maintenanceUntil ? Number(b.maintenanceUntil) : null;
+  if (b.multi !== undefined) o.multi = Boolean(b.multi);
   if (b.paused !== undefined) o.paused = Boolean(b.paused);
   if (!partial) {
     if (!o.name) throw new Error("Name is required");
-    if (!["http", "tcp", "ping", "push", "dns"].includes(String(o.type))) throw new Error("Invalid type");
-    if (o.type !== "push" && !o.target) throw new Error("Target is required");
+    if (!["http", "tcp", "ping", "push", "dns", "domain", "flow"].includes(String(o.type))) throw new Error("Invalid type");
+    if (o.type === "flow") parseFlow(String(o.body ?? ""));
+    else if (o.type !== "push" && !o.target) throw new Error("Target is required");
     if (o.type === "tcp" && !o.port) throw new Error("Port is required for TCP");
     if (o.type === "http" && o.method && !["GET", "HEAD", "POST"].includes(String(o.method))) throw new Error("Invalid method");
   }

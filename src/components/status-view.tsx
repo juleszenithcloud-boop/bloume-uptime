@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { AutoRefresh } from "./auto-refresh";
 import { SubscribeForm } from "./subscribe-form";
 import { UnlockForm } from "./unlock-form";
+import { LiveStatus } from "./live-status";
 import { canViewPage, pageTitle } from "@/lib/pageaccess";
 import { getT } from "@/lib/i18n-server";
 
@@ -18,7 +19,7 @@ const BANNER = {
 const IMPACT: Record<string, string> = { minor: "text-warn", major: "text-orange-500", critical: "text-bad", maintenance: "text-accent" };
 const LABEL: Record<string, string> = { investigating: "Investigating", identified: "Identified", monitoring: "Monitoring", resolved: "Resolved" };
 type Bar = { day: string; total: number; up: number; level: string };
-type Mon = { id: string; name: string; status: string; uptime90: number | null; bars: Bar[]; spark: { ts: number; latency: number | null; up: boolean }[] };
+type Mon = { regions?: { name: string; up: boolean; latency: number | null }[]; id: string; name: string; status: string; uptime90: number | null; bars: Bar[]; spark: { ts: number; latency: number | null; up: boolean }[] };
 const STATE: Record<string, string> = { up: "Operational", degraded: "Degraded", down: "Down", pending: "Pending", paused: "Paused", maintenance: "Maintenance" };
 
 const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return `${n >> 16} ${(n >> 8) & 255} ${n & 255}`; };
@@ -26,17 +27,18 @@ const fmtU = (v: number | null) => (v != null ? `${v.toFixed(2)}%` : "—");
 
 function MonitorBlock({ m, layout, t }: { m: Mon; layout: string; t: (k: string) => string }) {
   if (layout === "compact") return (
-    <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 last:border-0">
+    <div data-mid={m.id} className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 last:border-0">
       <div className="flex items-center gap-2.5 text-sm font-medium"><StatusDot status={m.status} />{m.name}</div>
       <div className="flex items-center gap-4 text-sm"><span className="hidden tabular-nums text-mute sm:inline">{fmtU(m.uptime90)}</span>
         <span className={cn("text-xs font-medium", m.status === "up" ? "text-ok" : m.status === "down" ? "text-bad" : m.status === "degraded" ? "text-warn" : "text-mute")}>{t(STATE[m.status] ?? m.status)}</span></div>
     </div>);
   return (
-    <div className={cn("px-4 py-4", layout === "cards" ? "" : "border-b border-line last:border-0")}>
+    <div data-mid={m.id} className={cn("px-4 py-4", layout === "cards" ? "" : "border-b border-line last:border-0")}>
       <div className="mb-2.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm font-medium"><StatusDot status={m.status} />{m.name}</div>
         <div className="flex items-center gap-3"><Sparkline data={m.spark} className="hidden sm:block" /><span className="w-16 text-right text-sm tabular-nums text-mute">{fmtU(m.uptime90)}</span></div>
       </div>
+      {!!m.regions?.length && <div className="mb-2 flex flex-wrap gap-1.5">{m.regions.map((r) => <span key={r.name} className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] text-mute"><StatusDot status={r.up ? "up" : "down"} />{r.name}{r.latency != null ? ` · ${r.latency} ms` : ""}</span>)}</div>}
       <UptimeBar days={m.bars} labels={{ none: t("No data"), uptime: t("uptime"), failed: t("failed") }} />
       <div className="mt-1 flex justify-between text-[11px] text-mute"><span>90 days ago</span><span>{t("Today")}</span></div>
     </div>);
@@ -94,7 +96,7 @@ export async function StatusView({ slug }: { slug: string }) {
             ))}
           </section>
           <div className="mt-10"><SubscribeForm slug={d.page.slug} /></div>
-          <footer className="mt-8 space-y-1 text-center text-xs text-mute"><div><AutoRefresh at={d.generatedAt} /></div>{d.page.footer && <div>{d.page.footer}</div>}<div><a className="hover:text-fg" href={`/api/public/status/${d.page.slug}/feed`}>{t("RSS")}</a> {t("· Powered by Bloume Uptime")}</div></footer>
+          <footer className="mt-8 space-y-1 text-center text-xs text-mute"><div className="flex justify-center"><LiveStatus slug={d.page.slug} /></div><div><AutoRefresh at={d.generatedAt} /></div>{d.page.footer && <div>{d.page.footer}</div>}<div><a className="hover:text-fg" href={`/api/public/status/${d.page.slug}/feed`}>{t("RSS")}</a> {t("· Powered by Bloume Uptime")}</div></footer>
         </main>
       </div>
     </div>

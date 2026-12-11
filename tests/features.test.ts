@@ -119,3 +119,110 @@ describe("v1.3 checks & import", () => {
     expect(v).toMatchObject({ type: "dns", method: "MX", tags: "prod,eu,db" });
   });
 });
+
+import { sendToChannel } from "@/lib/notify";
+import { openAlert, resolveAlerts, ackAlert, processEscalations, setPolicy, getPolicy, ackUrl } from "@/lib/escalation";
+import { domainCheck } from "@/lib/checks";
+import { slaPdf } from "@/lib/pdf";
+import { channels, alerts } from "@/db";
+import { vi } from "vitest";
+import { setSetting as _set } from "@/lib/settings";
+
+describe("v1.5 channels, escalation, domain, pdf", () => {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const stub = (status = 200, json: unknown = {}) => vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => { calls.push({ url: String(url), init }); return new Response(JSON.stringify(json), { status }); }));
+  const ev = { kind: "down" as const, monitor: "API", monitorId: "m1", target: "https://x.io", message: "boom", at: 1 };
+
+  it("builds Twilio, PagerDuty and Opsgenie requests", async () => {
+    calls.length = 0; stub();
+    await sendToChannel("sms", { accountSid: "AC1", authToken: "tok", from: "+1", to: "+2" }, ev);
+    expect(calls[0].url).toBe("https://api.twilio.com/2010-04-01/Accounts/AC1/Messages.json");
+    expect(String(calls[0].init.body)).toContain("Body=");
+    expect((calls[0].init.headers as Record<string, string>).authorization).toBe("Basic " + Buffer.from("AC1:tok").toString("base64"));
+    await sendToChannel("call", { accountSid: "AC1", authToken: "tok", from: "+1", to: "+2" }, { ...ev, message: "<b>&</b>" });
+    expect(calls[1].url).toContain("/Calls.json");
+    expect(decodeURIComponent(String(calls[1].init.body).replace(/\+/g, " "))).not.toContain("<b>");
+    await sendToChannel("pagerduty", { routingKey: "rk" }, ev);
+    expect(JSON.parse(String(calls[2].init.body))).toMatchObject({ routing_key: "rk", event_action: "trigger", dedup_key: "bloume-m1" });
+    await sendToChannel("pagerduty", { routingKey: "rk" }, { ...ev, kind: "up" });
+    expect(JSON.parse(String(calls[3].init.body)).event_action).toBe("resolve");
+    await sendToChannel("opsgenie", { apiKey: "k", region: "eu" }, ev);
+    expect(calls[4].url).toBe("https://api.eu.opsgenie.com/v2/alerts");
+    await sendToChannel("opsgenie", { apiKey: "k" }, { ...ev, kind: "up" });
+    expect(calls[5].url).toBe("https://api.opsgenie.com/v2/alerts/bloume-m1/close?identifierType=alias");
+    vi.unstubAllGlobals();
+  });
+
+  it("opens a GitHub issue on down and closes it on recovery", async () => {
+    calls.length = 0; stub(201, { number: 42 });
+    const [c] = await db.insert(channels).values({ name: "gh", type: "github", config: "{}" }).returning();
+    const cfg = { token: "t", repo: "o/r" };
+    await sendToChannel("github", cfg, { ...ev, channelId: c.id });
+    expect(calls[0].url).toBe("https://api.github.com/repos/o/r/issues");
+    await sendToChannel("github", cfg, { ...ev, kind: "up", channelId: c.id });
+    expect(calls.map((x) => x.url)).toEqual(["https://api.github.com/repos/o/r/issues", "https://api.github.com/repos/o/r/issues/42/comments", "https://api.github.com/repos/o/r/issues/42"]);
+    expect(JSON.parse(String(calls[2].init.body))).toEqual({ state: "closed" });
+    vi.unstubAllGlobals();
+  });
+
+  it("escalates unacknowledged outages in order and stops after ack / recovery", async () => {
+    calls.length = 0; stub();
+    const [hook] = await db.insert(channels).values({ name: "oncall", type: "webhook", config: JSON.stringify({ url: "https://hook.test/1" }) }).returning();
+    const [hook2] = await db.insert(channels).values({ name: "boss", type: "webhook", config: JSON.stringify({ url: "https://hook.test/2" }) }).returning();
+    setPolicy([{ channelId: hook2.id, afterMin: 30 }, { channelId: hook.id, afterMin: 10 }, { channelId: "ghost", afterMin: 5 }], [hook.id, hook2.id]);
+    expect(getPolicy().map((s) => s.afterMin)).toEqual([10, 30]);
+    const m = await mk({ name: "esc", status: "down" });
+    const t0 = Date.now();
+    const a = openAlert(m.id, t0);
+    expect(openAlert(m.id, t0 + 1).id).toBe(a.id);
+    expect(ackUrl(a.token)).toContain(a.token);
+    expect(await processEscalations(t0 + 5 * 60000)).toBe(0);
+    expect(await processEscalations(t0 + 11 * 60000)).toBe(1);
+    expect(calls.at(-1)!.url).toBe("https://hook.test/1");
+    expect(await processEscalations(t0 + 12 * 60000)).toBe(0);
+    expect(await processEscalations(t0 + 31 * 60000)).toBe(1);
+    expect(calls.at(-1)!.url).toBe("https://hook.test/2");
+    const b = openAlert((await mk({ status: "down" })).id, t0);
+    expect(ackAlert({ token: b.token }, "me", t0 + 1)).toBe(true);
+    expect(await processEscalations(t0 + 100 * 60000)).toBe(0);
+    resolveAlerts(m.id, t0 + 40 * 60000);
+    expect((await db.select().from(alerts).where(eq(alerts.id, a.id)))[0].resolvedAt).not.toBeNull();
+    expect(ackAlert({ token: "nope" }, "x")).toBe(false);
+    vi.unstubAllGlobals(); _set("escalation", "[]");
+  });
+
+  it("domain expiry via RDAP", async () => {
+    const soon = new Date(Date.now() + 5 * 86400000).toISOString(), far = new Date(Date.now() + 200 * 86400000).toISOString();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ events: [{ eventAction: "expiration", eventDate: soon }] }), { status: 200 })));
+    const r1 = await domainCheck("Example.com", "30", 1000);
+    expect(r1.up).toBe(false); expect(r1.error).toMatch(/expires in [45] day/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ events: [{ eventAction: "expiration", eventDate: far }] }), { status: 200 })));
+    expect((await domainCheck("example.com", "30", 1000)).up).toBe(true);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
+    expect((await domainCheck("example.com", "30", 1000)).error).toMatch(/RDAP/);
+    expect((await domainCheck("not a domain", "30", 1000)).error).toBe("Invalid domain");
+    vi.unstubAllGlobals();
+  });
+
+  it("generates a valid PDF report", async () => {
+    const pdf = await slaPdf(new Date().toISOString().slice(0, 7));
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.length).toBeGreaterThan(1500);
+  });
+});
+
+import { sendPushAll } from "@/lib/push";
+import { pushSubscriptions } from "@/db";
+vi.mock("web-push", () => {
+  const sent: { endpoint: string; payload: string }[] = [];
+  return { default: { generateVAPIDKeys: () => ({ publicKey: "PUB", privateKey: "PRIV" }), sendNotification: async (sub: { endpoint: string }, payload: string) => { if (sub.endpoint.includes("gone")) throw Object.assign(new Error("gone"), { statusCode: 410 }); sent.push({ endpoint: sub.endpoint, payload }); }, __sent: sent } };
+});
+describe("web push", () => {
+  it("delivers to subscribers and prunes expired subscriptions", async () => {
+    await db.insert(pushSubscriptions).values([{ endpoint: "https://push.example/ok", p256dh: "k", auth: "a" }, { endpoint: "https://push.example/gone", p256dh: "k", auth: "a" }]);
+    expect(await sendPushAll({ title: "t", body: "b", tag: "x" })).toBe(1);
+    expect((await db.select().from(pushSubscriptions)).map((s) => s.endpoint)).toEqual(["https://push.example/ok"]);
+    const wp = (await import("web-push")).default as unknown as { __sent: { payload: string }[] };
+    expect(JSON.parse(wp.__sent[0].payload)).toMatchObject({ title: "t", url: "/dashboard" });
+  });
+});

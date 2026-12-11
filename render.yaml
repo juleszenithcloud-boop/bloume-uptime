@@ -1,0 +1,16 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: bloume-uptime
+    runtime: docker
+    plan: starter            # persistent disks need a paid plan
+    healthCheckPath: /api/health
+    disk:
+      name: bloume-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATA_RETENTION_DAYS
+        value: "90"

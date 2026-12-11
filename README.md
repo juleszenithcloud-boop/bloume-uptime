@@ -69,13 +69,18 @@ Single process · Next.js 15 + SQLite · no Redis, no external worker · English
 - **Visitors:** email subscriptions to incidents (uses your first email channel's SMTP), RSS, per-monitor badge, embeddable widget.
 - **More checks:** DNS records, JSON path assertions, tags. **Private status pages** (password), maintenance calendar (ICS), Uptime Kuma import.
 - **AI assistant (optional, bring your own Gemini key):** reorganises monitors and status pages, audits your setup, drafts incident updates and polishes subscriber emails.
+- **Incident response:** AI probable cause on each outage, on-call escalation with acknowledge links, Web Push, SMS / voice (Twilio), PagerDuty, Opsgenie, GitHub issues.
+- **Live & multi-region:** status pages update in real time (SSE); optional remote probes vote by majority and show per-region results.
+- **More monitors:** multi-step API flows, domain expiry (RDAP), DNS, JSON assertions. **TV mode** wall display, PDF SLA reports (monthly email), daily DB backups.
 - **Reports:** SLA CSV, weekly email digest.
 - **Custom domain:** point a domain to the app and set it on a status page (the `/` route serves that page for that host).
 - **i18n:** English and French (auto-detected, switch in the sidebar).
 - Configurable retention with daily aggregation (`daily_stats`).
 
 ## Deploy
-Step-by-step guides: **[Docker](docs/deploy/docker.md)** · **[Coolify](docs/deploy/coolify.md)** · **[Pterodactyl](docs/deploy/pterodactyl.md)** · **[Plesk](docs/deploy/plesk.md)** · **[VPS (systemd + Nginx/Caddy)](docs/deploy/vps-systemd.md)** · [Domains & HTTPS](docs/deploy/domains-and-proxy.md) · [Operations](docs/operations.md)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://github.com/juleszenithcloud-boop/bloume-uptime) &nbsp; Fly.io · Railway · Docker · Coolify · Pterodactyl · Plesk · VPS
+
+Step-by-step guides: **[Render / Fly.io / Railway](docs/deploy/paas.md)** · **[Docker](docs/deploy/docker.md)** · **[Coolify](docs/deploy/coolify.md)** · **[Pterodactyl](docs/deploy/pterodactyl.md)** · **[Plesk](docs/deploy/plesk.md)** · **[VPS (systemd + Nginx/Caddy)](docs/deploy/vps-systemd.md)** · [Domains & HTTPS](docs/deploy/domains-and-proxy.md) · [Operations](docs/operations.md)
 
 ## Run locally
 ```bash
@@ -126,6 +131,8 @@ Webhook signature: header `X-Bloume-Signature: sha256=<hex HMAC-SHA256 of body>`
 
 ### Email subscriptions
 Set `PUBLIC_URL` and add an Email (SMTP) notification channel; subscribers receive incident updates through it. MIT licensed.
+
+Details and how-tos for the newer features: **[docs/features.md](docs/features.md)**.
 
 ## AI assistant (Google Gemini)
 Optional. Open **Dashboard → AI assistant**, paste your Gemini API key (from Google AI Studio) and pick a model (default `gemini-2.5-flash`).

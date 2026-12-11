@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Circle } from "lucide-react";
-import { Badge, Card, PageTitle, EmptyState } from "@/components/ui";
-import { useApi } from "@/components/client-api";
+import { Badge, Button, Card, PageTitle, EmptyState } from "@/components/ui";
+import { api, useApi } from "@/components/client-api";
+import { toast } from "@/components/overlay";
 import { useT } from "@/components/lang";
 
-type O = { changes: { id: string; name: string; status: string; at: number; error: string | null }[]; uptime: number | null; up: number; down: number; paused: number; avgLatency: number | null; activeIncidents: number;
+type O = { alerts: { id: string; monitor: string; monitorId: string; startedAt: number; ackedAt: number | null; ackedBy: string | null }[]; changes: { id: string; name: string; status: string; at: number; error: string | null }[]; uptime: number | null; up: number; down: number; paused: number; avgLatency: number | null; activeIncidents: number;
   monitors: { id: string; name: string; type: string; target: string; status: string; lastLatency: number | null; lastCheckAt: number | null; lastError: string | null }[] };
 const ago = (at: number, t: (k: string, v?: Record<string, number>) => string) => { const s = Math.floor((Date.now() - at) / 1000); return s < 60 ? t("just now") : s < 3600 ? t("{n}m ago", { n: Math.floor(s / 60) }) : s < 86400 ? t("{n}h ago", { n: Math.floor(s / 3600) }) : t("{n}d ago", { n: Math.floor(s / 86400) }); };
 const ORDER: Record<string, number> = { down: 0, pending: 1, up: 2, paused: 3 };
@@ -32,6 +33,10 @@ export default function Overview() {
       {(o.monitors.length === 0 || (pages?.length ?? 0) === 0) && <Card className="mb-6 p-5"><h2 className="mb-3 font-medium text-fg">{t("Get started")}</h2>
         <div className="space-y-2">{steps.map(([label, done, href]) => (<Link key={label} href={href} className="flex items-center justify-between rounded-lg border border-line px-3 py-2.5 text-sm hover:bg-panel2">
           <span className="flex items-center gap-2.5">{done ? <CheckCircle2 className="h-4 w-4 text-ok" /> : <Circle className="h-4 w-4 text-mute" />}{t(label)}</span><ArrowRight className="h-4 w-4 text-mute" /></Link>))}</div></Card>}
+      {o.alerts.length > 0 && <Card className="mb-6 border-bad/30"><h2 className="border-b border-line px-4 py-3 text-sm font-medium text-bad">🚨 {t("Open alerts")}</h2>
+        {o.alerts.map((a) => (<div key={a.id} className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 text-sm last:border-0"><Link href={`/dashboard/monitors/${a.monitorId}`} className="text-fg hover:underline">{a.monitor}</Link>
+          <span className="text-xs text-mute">{ago(a.startedAt, t)}</span>
+          {a.ackedAt ? <span className="text-xs text-ok">✓ {t("Acknowledged by {who}", { who: a.ackedBy ?? "?" })}</span> : <Button variant="ghost" onClick={async () => { await api(`/api/alerts/${a.id}/ack`, "POST"); toast(t("Alert acknowledged")); }}>{t("Acknowledge")}</Button>}</div>))}</Card>}
       {o.changes.length > 0 && <Card className="mb-6"><h2 className="border-b border-line px-4 py-3 text-sm font-medium text-fg">{t("Recent status changes")}</h2>
         {o.changes.map((c) => (<Link key={c.id + c.at} href={`/dashboard/monitors/${c.id}`} className="flex items-center justify-between border-b border-line px-4 py-2.5 text-sm last:border-0 hover:bg-panel2">
           <span className="flex items-center gap-2.5"><Badge status={c.status} />{c.name}{c.status === "down" && c.error ? <span className="text-xs text-mute">· {c.error}</span> : null}</span>

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { db, checks, dailyStats, monitors, incidents, incidentUpdates, statusPages, statusGroups, statusGroupMonitors } from "@/db";
 import { dayKey, fillDays, pct } from "./utils";
+import { regionsFor } from "./probes";
 import { allWindows, inMaintenance, windowActive, windowCovers } from "./maintenance";
 
 const DAY = 86400000;
@@ -60,7 +61,7 @@ export async function getStatusPageData(slug: string) {
     const b = bars[m.id];
     const t = b.reduce((a, d) => a + d.total, 0);
     const spark = await latencySeries(m.id, 24, 40);
-    monData.set(m.id, { id: m.id, name: m.name, status: m.paused ? "paused" : inMaintenance(m, windows) ? "maintenance" : m.status, uptime90: pct(b.reduce((a, d) => a + d.up, 0), t), bars: b, spark });
+    monData.set(m.id, { id: m.id, name: m.name, status: m.paused ? "paused" : inMaintenance(m, windows) ? "maintenance" : m.status, uptime90: pct(b.reduce((a, d) => a + d.up, 0), t), bars: b, spark, regions: m.multi ? regionsFor(m.id, m.intervalSec) : [] });
   }
   const all = await incidentsWithUpdates(Date.now() - 14 * DAY);
   const mine = all.filter((i) => !i.pageId || i.pageId === page.id);

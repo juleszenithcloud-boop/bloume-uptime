@@ -7,7 +7,7 @@ Bloume Uptime is a **single container** (Next.js + SQLite). No Redis, no worker.
 ```bash
 git clone https://github.com/juleszenithcloud-boop/bloume-uptime.git
 cd bloume-uptime
-mkdir -p data && sudo chown -R 1000:1000 data   # the container runs as the non-root "node" user (uid 1000)
+mkdir -p data
 docker compose up -d --build
 ```
 
@@ -32,7 +32,7 @@ docker run -d --name bloume-uptime --restart unless-stopped \
   bloume-uptime
 ```
 
-A **named volume** (`bloume-data`) avoids the uid/permission issue of bind mounts.
+The container starts as root only to `chown` the data volume, then runs the app as the unprivileged `node` user, so bind mounts and named volumes both work.
 
 ## Option C — Portainer
 

@@ -5,3 +5,4 @@ data/*.db*
 *.tsbuildinfo
 next-env.d.ts
 data/.secret
+data/backups/

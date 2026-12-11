@@ -6,7 +6,7 @@ import { api, useApi } from "@/components/client-api";
 import { toast } from "@/components/overlay";
 import { useLang, useT } from "@/components/lang";
 
-type Settings = { geminiConfigured: boolean; geminiModel: string; aiEmails: string; aiLanguage: string };
+type Settings = { geminiConfigured: boolean; geminiModel: string; aiEmails: string; aiLanguage: string; aiRootCause: string };
 type Proposal = { summary: string; monitors: { id: string; name: string; tags: string[] }[]; pages: { id: string; description: string; groups: { name: string; monitorIds: string[] }[] }[] };
 type Review = { summary: string; findings: { severity: "info" | "warning" | "critical"; title: string; detail: string; action: string }[] };
 type Mon = { id: string; name: string; tags: string };
@@ -73,6 +73,11 @@ export default function AiPage() {
         <Button disabled={!configured || !!busy || !(mons?.length)} onClick={() => run("review", async () => setReview(await api<Review>("/api/ai/review", "POST", { lang })))}>{busy === "review" ? t("Analysing…") : t("Run analysis")}</Button>
         {review && <div className="mt-5 space-y-3"><p className="rounded-lg bg-panel2 p-3 text-sm text-fg">{review.summary}</p>
           {review.findings.map((f, i) => (<div key={i} className={`rounded-lg border p-3 text-sm ${SEV[f.severity]}`}><div className="font-medium">{f.title}</div><p className="mt-1 text-mute">{f.detail}</p><p className="mt-1 text-fg">→ {f.action}</p></div>))}</div>}
+      </Card>
+
+      <Card className="mb-6 p-5">
+        <label className="flex items-center justify-between gap-4 text-sm"><span><b className="text-fg">{t("Probable cause on every outage")}</b><br /><span className="text-mute">{t("When a monitor goes down, Gemini correlates it with the other monitors and the error type, and adds a probable cause to the alert and to the status history. The alert is delayed by a few seconds at most.")}</span></span>
+          <input type="checkbox" className="h-4 w-4" disabled={!configured} checked={st?.aiRootCause === "true"} onChange={(e) => save({ aiRootCause: e.target.checked })} /></label>
       </Card>
 
       <Card className="p-5">

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { json, body, withAuth } from "@/lib/api";
-import { allSettings, setSetting } from "@/lib/settings";
+import { allSettings, getSetting, setSetting } from "@/lib/settings";
 import { encrypt } from "@/lib/secrets";
 export const dynamic = "force-dynamic";
 export const GET = withAuth(async () => json(allSettings()));
@@ -13,6 +13,11 @@ export const PUT = withAuth(async (req: NextRequest) => {
   if (typeof b.geminiKey === "string") setSetting("geminiKey", b.geminiKey.trim() ? encrypt(b.geminiKey.trim()) : "");
   if (typeof b.geminiModel === "string" && /^[a-zA-Z0-9._-]{3,60}$/.test(b.geminiModel)) setSetting("geminiModel", b.geminiModel);
   if (b.aiEmails !== undefined) setSetting("aiEmails", b.aiEmails ? "true" : "false");
+  if (typeof b.brandName === "string") setSetting("brandName", b.brandName.trim().slice(0, 60));
+  if (typeof b.brandLogoUrl === "string") setSetting("brandLogoUrl", /^https:\/\//.test(b.brandLogoUrl.trim()) || !b.brandLogoUrl.trim() ? b.brandLogoUrl.trim().slice(0, 300) : getSetting("brandLogoUrl"));
+  if (typeof b.hubRegion === "string" && b.hubRegion.trim()) setSetting("hubRegion", b.hubRegion.trim().slice(0, 30));
+  if (b.monthlyReport !== undefined) setSetting("monthlyReport", b.monthlyReport ? "true" : "false");
+  if (b.aiRootCause !== undefined) setSetting("aiRootCause", b.aiRootCause ? "true" : "false");
   if (["en", "fr"].includes(String(b.aiLanguage))) setSetting("aiLanguage", String(b.aiLanguage));
   return json(allSettings());
 });

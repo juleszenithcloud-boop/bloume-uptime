@@ -108,6 +108,69 @@ export async function dnsCheck(host: string, recordType: string, expected: strin
   } catch (e) { return { up: false, latency: null, error: `DNS error: ${(e as Error).message}` }; }
 }
 
+/** Domain registration expiry through RDAP (rdap.org redirects to the right registry). */
+export async function domainCheck(domain: string, thresholdDays: string, timeoutMs: number): Promise<CheckResult> {
+  const d = domain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)) return { up: false, latency: null, error: "Invalid domain" };
+  const start = Date.now();
+  try {
+    const r = await fetch(`https://rdap.org/domain/${encodeURIComponent(d)}`, { headers: { accept: "application/rdap+json" }, redirect: "follow", signal: AbortSignal.timeout(Math.max(timeoutMs, 15000)) });
+    const latency = Date.now() - start;
+    if (!r.ok) return { up: false, latency, error: `RDAP lookup failed (HTTP ${r.status}); the TLD may not support RDAP` };
+    const j = (await r.json()) as { events?: { eventAction?: string; eventDate?: string }[] };
+    const exp = j.events?.find((e) => e.eventAction === "expiration")?.eventDate;
+    const at = exp ? new Date(exp).getTime() : NaN;
+    if (!Number.isFinite(at)) return { up: false, latency, error: "No expiration date found in RDAP data" };
+    const days = Math.floor((at - Date.now()) / 86400000), limit = Math.max(1, Number(thresholdDays) || 30);
+    return days < limit ? { up: false, latency, sslExpiresAt: at, error: `Domain expires in ${Math.max(0, days)} day(s)` } : { up: true, latency, sslExpiresAt: at };
+  } catch (e) { return { up: false, latency: null, error: `RDAP error: ${(e as Error).message}` }; }
+}
+
+export type FlowStep = { name?: string; method?: string; url: string; headers?: Record<string, string>; body?: string; expectStatus?: string; extract?: Record<string, string>; assert?: { path: string; equals?: string } };
+export function parseFlow(raw: string): FlowStep[] {
+  let steps: unknown;
+  try { steps = JSON.parse(raw); } catch { throw new Error("Invalid flow definition"); }
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 10) throw new Error("Invalid flow definition");
+  for (const s of steps as FlowStep[]) { if (!s || typeof s.url !== "string" || !/^https?:\/\//i.test(s.url) && !/^\{\{/.test(s.url)) throw new Error("Invalid flow definition"); }
+  return steps as FlowStep[];
+}
+
+/** Multi-step HTTP scenario: each step may extract values (JSON path) used as {{var}} in later steps, and assert on the response. */
+export async function flowCheck(raw: string, timeoutMs: number, insecure = false): Promise<CheckResult> {
+  let steps: FlowStep[];
+  try { steps = parseFlow(raw); } catch (e) { return { up: false, latency: null, error: (e as Error).message }; }
+  const vars: Record<string, string> = {};
+  const sub = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? "");
+  const start = Date.now();
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i], label = `Step ${i + 1}${st.name ? ` "${st.name}"` : ""}`;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      const url = sub(st.url);
+      if (!/^https?:\/\//i.test(url)) return { up: false, latency: null, error: `${label}: invalid URL` };
+      const method = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(String(st.method).toUpperCase()) ? String(st.method).toUpperCase() : "GET";
+      const headers = Object.fromEntries(Object.entries(st.headers ?? {}).map(([k, v]) => [k, sub(String(v))]));
+      const r = await fetch(url, { method, headers, body: ["GET", "HEAD"].includes(method) || st.body == null ? undefined : sub(String(st.body)), redirect: "follow", signal: ctl.signal, cache: "no-store",
+        ...(insecure ? { dispatcher: insecureAgent } : {}) } as RequestInit);
+      const text = await r.text();
+      if (!matchStatus(r.status, st.expectStatus ?? "200-299")) return { up: false, latency: Date.now() - start, code: r.status, error: `${label}: unexpected status ${r.status}` };
+      if (st.extract || st.assert) {
+        let json: unknown; try { json = JSON.parse(text); } catch { json = undefined; }
+        for (const [name, path] of Object.entries(st.extract ?? {})) {
+          const v = jsonGet(json, path);
+          if (v === undefined || v === null) return { up: false, latency: Date.now() - start, error: `${label}: "${path}" not found in the response` };
+          vars[name] = String(v);
+        }
+        if (st.assert && !jsonAssert(text, st.assert.path, st.assert.equals ?? "")) return { up: false, latency: Date.now() - start, error: `${label}: assertion on "${st.assert.path}" failed` };
+      }
+    } catch (e) {
+      return { up: false, latency: null, error: `${label}: ${(e as Error).name === "AbortError" ? `timeout after ${timeoutMs}ms` : (e as Error).message}` };
+    } finally { clearTimeout(timer); }
+  }
+  return { up: true, latency: Date.now() - start };
+}
+
 const HOST_RE = /^[a-zA-Z0-9.\-:_\[\]]+$/;
 
 export async function pingCheck(host: string, timeoutMs: number, port: number | null): Promise<CheckResult> {
@@ -143,6 +206,8 @@ export async function runCheck(i: CheckInput): Promise<CheckResult> {
   switch (i.type) {
     case "http": return httpCheck(i);
     case "tcp": return i.port ? tcpCheck(i.target, i.port, i.timeoutMs) : { up: false, latency: null, error: "Port required" };
+    case "flow": return flowCheck(i.body, i.timeoutMs, i.insecure);
+    case "domain": return domainCheck(i.target, i.keyword, i.timeoutMs);
     case "dns": return dnsCheck(i.target, i.method, i.keyword, i.timeoutMs);
     case "ping": return pingCheck(i.target, i.timeoutMs, i.port);
     default: return { up: false, latency: null, error: `Unsupported type ${i.type}` };

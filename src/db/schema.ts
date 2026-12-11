@@ -26,7 +26,7 @@ export const monitors = sqliteTable("monitors", {
   pushToken: text("push_token").notNull().$defaultFn(() => crypto.randomUUID().replace(/-/g, "")),
   status: text("status").notNull().default("pending"), lastCheckAt: integer("last_check_at"), lastLatency: integer("last_latency"),
   lastError: text("last_error"), sslExpiresAt: integer("ssl_expires_at"), statusChangedAt: integer("status_changed_at"),
-  maintenanceUntil: integer("maintenance_until"), tags: text("tags").notNull().default(""), jsonPath: text("json_path").notNull().default(""), jsonExpected: text("json_expected").notNull().default(""),
+  maintenanceUntil: integer("maintenance_until"), multi: integer("multi", { mode: "boolean" }).notNull().default(false), tags: text("tags").notNull().default(""), jsonPath: text("json_path").notNull().default(""), jsonExpected: text("json_expected").notNull().default(""),
   failThreshold: integer("fail_threshold").notNull().default(1), failCount: integer("fail_count").notNull().default(0), slowMs: integer("slow_ms").notNull().default(0),
   insecure: integer("insecure", { mode: "boolean" }).notNull().default(false), badKeyword: text("bad_keyword").notNull().default(""),
   basicAuth: text("basic_auth").notNull().default(""), followRedirects: integer("follow_redirects", { mode: "boolean" }).notNull().default(true),
@@ -77,11 +77,18 @@ export const channels = sqliteTable("notification_channels", {
 
 export const events = sqliteTable("events", {
   id: integer("id").primaryKey({ autoIncrement: true }), monitorId: text("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
-  ts: integer("ts").notNull(), status: text("status").notNull(), message: text("message"),
+  ts: integer("ts").notNull(), status: text("status").notNull(), message: text("message"), analysis: text("analysis"),
 });
 export const auditLog = sqliteTable("audit_log", { id: integer("id").primaryKey({ autoIncrement: true }), ts: integer("ts").notNull(), actor: text("actor").notNull(), action: text("action").notNull(), detail: text("detail").notNull().default("") });
 export const maintenances = sqliteTable("maintenances", { id: id(), title: text("title").notNull(), startsAt: integer("starts_at").notNull(), endsAt: integer("ends_at").notNull(), monitorIds: text("monitor_ids").notNull().default("[]"), createdAt: integer("created_at").notNull().$defaultFn(now) });
 export const subscribers = sqliteTable("subscribers", { id: id(), email: text("email").notNull(), pageId: text("page_id").notNull().references(() => statusPages.id, { onDelete: "cascade" }), token: text("token").notNull(), confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false), createdAt: integer("created_at").notNull().$defaultFn(now) });
+export const alerts = sqliteTable("alerts", { id: id(), monitorId: text("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }), startedAt: integer("started_at").notNull(), token: text("token").notNull(),
+  ackedAt: integer("acked_at"), ackedBy: text("acked_by"), stepsSent: integer("steps_sent").notNull().default(0), resolvedAt: integer("resolved_at") });
+export const pushSubscriptions = sqliteTable("push_subscriptions", { id: id(), endpoint: text("endpoint").notNull().unique(), p256dh: text("p256dh").notNull(), auth: text("auth").notNull(), userEmail: text("user_email").notNull().default(""), createdAt: integer("created_at").notNull().$defaultFn(now) });
+export const externalRefs = sqliteTable("external_refs", { id: id(), channelId: text("channel_id").notNull(), monitorId: text("monitor_id").notNull(), ref: text("ref").notNull() });
+export const probes = sqliteTable("probes", { id: id(), name: text("name").notNull(), region: text("region").notNull().default(""), tokenHash: text("token_hash").notNull().unique(), lastSeen: integer("last_seen"), createdAt: integer("created_at").notNull().$defaultFn(now) });
+export const probeResults = sqliteTable("probe_results", { monitorId: text("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }), probeId: text("probe_id").notNull(), ts: integer("ts").notNull(),
+  up: integer("up", { mode: "boolean" }).notNull(), latency: integer("latency"), error: text("error") }, (t) => ({ pk: primaryKey({ columns: [t.monitorId, t.probeId] }) }));
 export const settings = sqliteTable("settings", { key: text("key").primaryKey(), value: text("value").notNull() });
 
 export const MIGRATION = `
@@ -112,6 +119,11 @@ CREATE INDEX IF NOT EXISTS idx_events_m_ts ON events(monitor_id, ts);
 CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS maintenances (id TEXT PRIMARY KEY, title TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, monitor_ids TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS subscribers (id TEXT PRIMARY KEY, email TEXT NOT NULL, page_id TEXT NOT NULL REFERENCES status_pages(id) ON DELETE CASCADE, token TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(email, page_id));
+CREATE TABLE IF NOT EXISTS alerts (id TEXT PRIMARY KEY, monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE, started_at INTEGER NOT NULL, token TEXT NOT NULL, acked_at INTEGER, acked_by TEXT, steps_sent INTEGER NOT NULL DEFAULT 0, resolved_at INTEGER);
+CREATE TABLE IF NOT EXISTS push_subscriptions (id TEXT PRIMARY KEY, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, user_email TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS external_refs (id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, monitor_id TEXT NOT NULL, ref TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS probes (id TEXT PRIMARY KEY, name TEXT NOT NULL, region TEXT NOT NULL DEFAULT '', token_hash TEXT NOT NULL UNIQUE, last_seen INTEGER, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS probe_results (monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE, probe_id TEXT NOT NULL, ts INTEGER NOT NULL, up INTEGER NOT NULL, latency INTEGER, error TEXT, PRIMARY KEY (monitor_id, probe_id));
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notification_channels (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}',
  enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);

@@ -17,6 +17,7 @@ async function call(method, url, body, headers = {}) {
   const text = await r.text(); let json; try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text };
 }
+const anon = (url, opt = {}) => fetch(BASE + url, { redirect: "manual", ...opt });
 function check(name, ok) { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) failed++; }
 
 try {
@@ -59,7 +60,6 @@ try {
   check("private page created (password not leaked)", priv.status === 201 && !JSON.stringify(priv.json).includes("$2"));
   const listed = await call("GET", "/api/status-pages");
   check("password hash never returned by admin API", !listed.text.includes("$2") && listed.json.some((p) => p.slug === "secret" && p.hasPassword));
-  const anon = (url, opt = {}) => fetch(BASE + url, { redirect: "manual", ...opt });
   const locked = await (await anon("/status/secret")).text();
   check("private page shows unlock form, not data", locked.includes("private") && !locked.includes("Self"));
   check("private JSON/RSS/ICS are 401", (await anon("/api/public/status/secret")).status === 401 && (await anon("/api/public/status/secret/feed")).status === 401 && (await anon("/api/public/status/secret/ics")).status === 401);
@@ -71,6 +71,39 @@ try {
   check("ICS maintenance feed", (await anon("/api/public/status/e2e/ics")).headers.get("content-type")?.includes("calendar"));
   check("DNS monitor + tags", (await call("POST", "/api/monitors", { name: "DNS", type: "dns", target: "localhost", method: "A", tags: "Prod, eu" })).json?.tags === "prod,eu");
   check("Uptime Kuma import", (await call("POST", "/api/import", { monitorList: [{ id: 1, name: "From Kuma", type: "http", url: "https://example.com", interval: 60 }] })).json?.monitors === 1);
+  // --- v1.5 features ---
+  const flow = await call("POST", "/api/monitors", { name: "Flow", type: "flow", body: JSON.stringify([{ name: "health", url: `${BASE}/api/health`, assert: { path: "status", equals: "ok" } }]) });
+  check("flow monitor created", flow.status === 201);
+  check("bad flow definition rejected", (await call("POST", "/api/monitors", { name: "BadFlow", type: "flow", body: "nope" })).status === 400);
+  check("flow monitor goes UP", await (async () => { for (let i = 0; i < 20; i++) { await sleep(500); if ((await call("GET", `/api/monitors/${flow.json.id}`)).json?.monitor?.status === "up") return true; } return false; })());
+  check("domain expiry monitor created", (await call("POST", "/api/monitors", { name: "Domain", type: "domain", target: "example.com", keyword: "30", intervalSec: 86400 })).status === 201);
+  const multi = await call("POST", "/api/monitors", { name: "Multi", type: "http", target: `${BASE}/api/health`, multi: true });
+  const probe = await call("POST", "/api/probes", { name: "e2e-probe", region: "Mars" });
+  check("probe created with a one-time token", probe.status === 201 && probe.json.token.startsWith("bu_probe_"));
+  const pj = await anon("/api/probe/jobs", { headers: { authorization: `Bearer ${probe.json.token}` } });
+  check("probe fetches jobs (multi monitors only)", pj.status === 200 && (await pj.json()).jobs.some((j) => j.id === multi.json.id));
+  check("probe jobs refuse bad tokens", (await anon("/api/probe/jobs", { headers: { authorization: "Bearer bu_probe_x" } })).status === 401);
+  const pr = await anon("/api/probe/results", { method: "POST", headers: { authorization: `Bearer ${probe.json.token}`, "content-type": "application/json" }, body: JSON.stringify([{ monitorId: multi.json.id, up: true, latency: 12 }]) });
+  check("probe reports results", (await pr.json()).accepted === 1);
+  await sleep(1500);
+  const ov = await call("GET", "/api/overview");
+  const alert = ov.json.alerts.find((a) => a.monitor === "Bad");
+  check("open alert exists for the DOWN monitor", !!alert);
+  check("alert can be acknowledged from the dashboard", (await call("POST", `/api/alerts/${alert.id}/ack`)).status === 200);
+  check("ack link rejects invalid tokens", (await anon("/api/ack?token=" + "x".repeat(32))).status === 404);
+  const hook = await call("POST", "/api/notifications", { name: "hook", type: "webhook", config: { url: "http://127.0.0.1:9/none" } });
+  check("escalation policy saved", (await call("PUT", "/api/escalation", { steps: [{ channelId: hook.json.id, afterMin: 10 }, { channelId: "ghost", afterMin: 5 }] })).json?.length === 1);
+  const tv = await call("POST", "/api/tv-token", { action: "regenerate" });
+  check("TV mode page renders with the secret link only", (await anon(`/tv/${tv.json.token}`)).status === 200 && (await anon("/tv/not-the-token")).status === 404);
+  const sse = new AbortController();
+  const stream = await fetch(BASE + "/api/public/status/e2e/stream", { signal: sse.signal });
+  const chunk = new TextDecoder().decode((await stream.body.getReader().read()).value);
+  sse.abort();
+  check("live status stream (SSE) connects", stream.headers.get("content-type")?.includes("text/event-stream") && chunk.includes("hello"));
+  check("PDF report", (await call("GET", "/api/reports/sla-pdf")).text.startsWith("%PDF-"));
+  { const pk = await call("GET", "/api/push-sub"); if (typeof pk.json?.publicKey !== "string") console.log("PK", pk.status, pk.text?.slice(0,300)); check("push key endpoint", typeof pk.json?.publicKey === "string"); }
+  check("service worker is served", (await anon("/sw.js")).status === 200 && (await anon("/probe.mjs")).status === 200);
+
   const noKey = await call("POST", "/api/ai/review", {});
   check("AI endpoint without a key returns a clear 400", noKey.status === 400 && /not configured/.test(noKey.json?.error ?? ""));
   const withKey = await call("PUT", "/api/settings", { geminiKey: "AIzaFakeKeyForE2E" });
@@ -85,6 +118,7 @@ try {
   const vm = await call("GET", "/api/monitors");
   check("viewer sees no push tokens / credentials", vm.json.every((x) => x.pushToken === "" && x.basicAuth === ""));
   check("viewer cannot use AI endpoints", (await call("POST", "/api/ai/review", {})).status === 403);
+  check("viewer cannot manage probes / TV / escalation", (await call("GET", "/api/probes")).status === 403 && (await call("GET", "/api/tv-token")).status === 403 && (await call("GET", "/api/escalation")).status === 403);
   check("viewer cannot write", (await call("POST", "/api/monitors", { name: "x", type: "ping", target: "localhost" })).status === 403);
   check("dashboard page renders for session", (await call("GET", "/dashboard")).status === 200);
 } catch (e) { console.error(e); failed++; }
