@@ -20,20 +20,20 @@ const publicBase = () => (process.env.PUBLIC_URL || "http://localhost:3000").rep
 export const ackUrl = (token: string) => `${publicBase()}/api/ack?token=${token}`;
 
 /** Open (or reuse) the alert tracking an ongoing outage of a monitor. */
-export function openAlert(monitorId: string, now = Date.now()) {
-  const cur = db.select().from(alerts).where(and(eq(alerts.monitorId, monitorId), isNull(alerts.resolvedAt))).get();
+export async function openAlert(monitorId: string, now = Date.now()) {
+  const [cur] = await db.select().from(alerts).where(and(eq(alerts.monitorId, monitorId), isNull(alerts.resolvedAt)));
   if (cur) return cur;
-  return db.insert(alerts).values({ monitorId, startedAt: now, token: crypto.randomBytes(16).toString("hex") }).returning().get();
+  return (await db.insert(alerts).values({ monitorId, startedAt: now, token: crypto.randomBytes(16).toString("hex") }).returning())[0];
 }
-export function resolveAlerts(monitorId: string, now = Date.now()) {
-  db.update(alerts).set({ resolvedAt: now }).where(and(eq(alerts.monitorId, monitorId), isNull(alerts.resolvedAt))).run();
+export async function resolveAlerts(monitorId: string, now = Date.now()) {
+  await db.update(alerts).set({ resolvedAt: now }).where(and(eq(alerts.monitorId, monitorId), isNull(alerts.resolvedAt)));
 }
-export function ackAlert(by: { token?: string; id?: string }, who: string, now = Date.now()): boolean {
+export async function ackAlert(by: { token?: string; id?: string }, who: string, now = Date.now()): Promise<boolean> {
   const cond = by.token ? eq(alerts.token, by.token) : by.id ? eq(alerts.id, by.id) : null;
   if (!cond) return false;
-  const a = db.select().from(alerts).where(and(cond, isNull(alerts.resolvedAt))).get();
+  const [a] = await db.select().from(alerts).where(and(cond, isNull(alerts.resolvedAt)));
   if (!a) return false;
-  if (!a.ackedAt) db.update(alerts).set({ ackedAt: now, ackedBy: who.slice(0, 80) }).where(eq(alerts.id, a.id)).run();
+  if (!a.ackedAt) await db.update(alerts).set({ ackedAt: now, ackedBy: who.slice(0, 80) }).where(eq(alerts.id, a.id));
   return true;
 }
 
@@ -42,13 +42,13 @@ export async function processEscalations(now = Date.now()): Promise<number> {
   const policy = getPolicy();
   if (!policy.length) return 0;
   let sent = 0;
-  const open = db.select().from(alerts).where(and(isNull(alerts.resolvedAt), isNull(alerts.ackedAt))).all();
+  const open = await db.select().from(alerts).where(and(isNull(alerts.resolvedAt), isNull(alerts.ackedAt)));
   for (const a of open) {
-    const mon = db.select().from(monitors).where(eq(monitors.id, a.monitorId)).get();
+    const [mon] = await db.select().from(monitors).where(eq(monitors.id, a.monitorId));
     if (!mon || mon.status !== "down") continue;
     let level = a.stepsSent;
     for (; level < policy.length && (now - a.startedAt) / 60000 >= policy[level].afterMin; level++) {
-      const ch = db.select().from(channels).where(eq(channels.id, policy[level].channelId)).get();
+      const [ch] = await db.select().from(channels).where(eq(channels.id, policy[level].channelId));
       if (ch?.enabled) {
         try {
           await sendToChannel(ch.type, JSON.parse(ch.config), { kind: "down", monitor: mon.name, monitorId: mon.id, target: mon.target, channelId: ch.id, at: now,
@@ -57,7 +57,7 @@ export async function processEscalations(now = Date.now()): Promise<number> {
         } catch (e) { console.error("[escalation]", ch.name, (e as Error).message); }
       }
     }
-    if (level !== a.stepsSent) db.update(alerts).set({ stepsSent: level }).where(eq(alerts.id, a.id)).run();
+    if (level !== a.stepsSent) await db.update(alerts).set({ stepsSent: level }).where(eq(alerts.id, a.id));
   }
   return sent;
 }

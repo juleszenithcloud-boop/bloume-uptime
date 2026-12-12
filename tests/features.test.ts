@@ -14,17 +14,17 @@ const mk = async (v: Partial<typeof monitors.$inferInsert> = {}) => (await db.in
 describe("alerting", () => {
   it("failure threshold keeps the monitor up until N consecutive failures", async () => {
     let m = await mk({ failThreshold: 3 });
-    for (let i = 0; i < 2; i++) { recordResult(m, { up: false, latency: null, error: "x" }); m = await get(m.id); expect(m.status).toBe("up"); }
-    recordResult(m, { up: false, latency: null, error: "x" }); m = await get(m.id);
+    for (let i = 0; i < 2; i++) { await recordResult(m, { up: false, latency: null, error: "x" }); m = await get(m.id); expect(m.status).toBe("up"); }
+    await recordResult(m, { up: false, latency: null, error: "x" }); m = await get(m.id);
     expect(m.status).toBe("down");
-    recordResult(m, { up: true, latency: 5 }); m = await get(m.id);
+    await recordResult(m, { up: true, latency: 5 }); m = await get(m.id);
     expect(m.status).toBe("up"); expect(m.failCount).toBe(0);
   });
   it("slow responses become degraded, and count as up for uptime", async () => {
     let m = await mk({ slowMs: 100 });
-    recordResult(m, { up: true, latency: 500 }); m = await get(m.id);
+    await recordResult(m, { up: true, latency: 500 }); m = await get(m.id);
     expect(m.status).toBe("degraded");
-    recordResult(m, { up: true, latency: 20 }); m = await get(m.id);
+    await recordResult(m, { up: true, latency: 20 }); m = await get(m.id);
     expect(m.status).toBe("up");
   });
 });
@@ -173,8 +173,8 @@ describe("v1.5 channels, escalation, domain, pdf", () => {
     expect(getPolicy().map((s) => s.afterMin)).toEqual([10, 30]);
     const m = await mk({ name: "esc", status: "down" });
     const t0 = Date.now();
-    const a = openAlert(m.id, t0);
-    expect(openAlert(m.id, t0 + 1).id).toBe(a.id);
+    const a = await openAlert(m.id, t0);
+    expect((await openAlert(m.id, t0 + 1)).id).toBe(a.id);
     expect(ackUrl(a.token)).toContain(a.token);
     expect(await processEscalations(t0 + 5 * 60000)).toBe(0);
     expect(await processEscalations(t0 + 11 * 60000)).toBe(1);
@@ -182,12 +182,12 @@ describe("v1.5 channels, escalation, domain, pdf", () => {
     expect(await processEscalations(t0 + 12 * 60000)).toBe(0);
     expect(await processEscalations(t0 + 31 * 60000)).toBe(1);
     expect(calls.at(-1)!.url).toBe("https://hook.test/2");
-    const b = openAlert((await mk({ status: "down" })).id, t0);
-    expect(ackAlert({ token: b.token }, "me", t0 + 1)).toBe(true);
+    const b = await openAlert((await mk({ status: "down" })).id, t0);
+    expect(await ackAlert({ token: b.token }, "me", t0 + 1)).toBe(true);
     expect(await processEscalations(t0 + 100 * 60000)).toBe(0);
-    resolveAlerts(m.id, t0 + 40 * 60000);
+    await resolveAlerts(m.id, t0 + 40 * 60000);
     expect((await db.select().from(alerts).where(eq(alerts.id, a.id)))[0].resolvedAt).not.toBeNull();
-    expect(ackAlert({ token: "nope" }, "x")).toBe(false);
+    expect(await ackAlert({ token: "nope" }, "x")).toBe(false);
     vi.unstubAllGlobals(); _set("escalation", "[]");
   });
 

@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
   if (!p) return err("Not found", 404);
   const token = randomToken(16);
   const res = await db.insert(subscribers).values({ email, pageId: p.id, token }).onConflictDoNothing().returning();
-  const cfg = smtpConfig();
+  const cfg = await smtpConfig();
   // Double opt-in: nobody receives incident emails until the address owner clicks the confirmation link.
   if (res.length && cfg) await sendMail(cfg, email, `Confirm your subscription to ${p.title}`, `Confirm your subscription to incident updates for ${p.title}:\n${publicBase()}/api/public/confirm?token=${token}\n\nIf you did not request this, ignore this email.`).catch(() => {});
   return json({ ok: true });

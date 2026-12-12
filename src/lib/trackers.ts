@@ -5,9 +5,9 @@ type Ev = { kind: string; monitor: string; monitorId?: string; target?: string; 
 type Cfg = Record<string, string>;
 const T = 12000;
 const text = (ev: Ev) => `${ev.message}\n\nTarget: ${ev.target ?? "-"}\nDetected: ${new Date(ev.at).toISOString()}`;
-const refs = (ev: Ev) => db.select().from(externalRefs).where(and(eq(externalRefs.channelId, ev.channelId ?? ""), eq(externalRefs.monitorId, ev.monitorId ?? ev.monitor))).all();
-const addRef = (ev: Ev, ref: string) => { if (ev.channelId) db.insert(externalRefs).values({ channelId: ev.channelId, monitorId: ev.monitorId ?? ev.monitor, ref }).run(); };
-const dropRef = (id: string) => db.delete(externalRefs).where(eq(externalRefs.id, id)).run();
+const refs = async (ev: Ev) => await db.select().from(externalRefs).where(and(eq(externalRefs.channelId, ev.channelId ?? ""), eq(externalRefs.monitorId, ev.monitorId ?? ev.monitor)));
+const addRef = async (ev: Ev, ref: string) => { if (ev.channelId) await db.insert(externalRefs).values({ channelId: ev.channelId, monitorId: ev.monitorId ?? ev.monitor, ref }); };
+const dropRef = async (id: string) => { await db.delete(externalRefs).where(eq(externalRefs.id, id)); };
 
 // ---------- Jira Cloud ----------
 const adf = (s: string) => ({ type: "doc", version: 1, content: s.split("\n\n").map((p) => ({ type: "paragraph", content: [{ type: "text", text: p.slice(0, 3000) || " " }] })) });
@@ -27,15 +27,15 @@ export async function jira(cfg: Cfg, ev: Ev) {
   if (ev.kind === "test") { await call(`/project/${encodeURIComponent(cfg.project)}`); return; }
   if (ev.kind === "down") {
     const j = await call("/issue", { method: "POST", body: JSON.stringify({ fields: { project: { key: cfg.project }, summary: `🔴 ${ev.monitor} is down`.slice(0, 250), issuetype: { name: cfg.issueType || "Task" }, description: adf(text(ev)), labels: ["bloume-uptime"] } }) });
-    if (j?.key) addRef(ev, String(j.key));
+    if (j?.key) await addRef(ev, String(j.key));
   } else if (ev.kind === "up") {
-    for (const r of refs(ev)) {
+    for (const r of await refs(ev)) {
       try {
         await call(`/issue/${encodeURIComponent(r.ref)}/comment`, { method: "POST", body: JSON.stringify({ body: adf(`✅ Recovered at ${new Date(ev.at).toISOString()}`) }) });
         const tr = (await call(`/issue/${encodeURIComponent(r.ref)}/transitions`)) as { transitions?: { id: string; to?: { statusCategory?: { key?: string } } }[] } | null;
         const done = tr?.transitions?.find((t) => t.to?.statusCategory?.key === "done");
         if (done) await call(`/issue/${encodeURIComponent(r.ref)}/transitions`, { method: "POST", body: JSON.stringify({ transition: { id: done.id } }) });
-      } finally { dropRef(r.id); }
+      } finally { await dropRef(r.id); }
     }
   }
 }
@@ -60,9 +60,9 @@ export async function linear(cfg: Cfg, ev: Ev) {
   if (ev.kind === "test") { await teamId(); return; }
   if (ev.kind === "down") {
     const d = await gql("mutation($i:IssueCreateInput!){issueCreate(input:$i){success issue{id identifier}}}", { i: { teamId: await teamId(), title: `🔴 ${ev.monitor} is down`.slice(0, 250), description: text(ev), priority: 2 } });
-    if (d.issueCreate?.issue?.id) addRef(ev, String(d.issueCreate.issue.id));
+    if (d.issueCreate?.issue?.id) await addRef(ev, String(d.issueCreate.issue.id));
   } else if (ev.kind === "up") {
-    const list = refs(ev);
+    const list = await refs(ev);
     if (!list.length) return;
     const tid = await teamId();
     const st = await gql("query($t:String!){team(id:$t){states{nodes{id type}}}}", { t: tid });
@@ -71,7 +71,7 @@ export async function linear(cfg: Cfg, ev: Ev) {
       try {
         await gql("mutation($i:CommentCreateInput!){commentCreate(input:$i){success}}", { i: { issueId: r.ref, body: `✅ Recovered at ${new Date(ev.at).toISOString()}` } });
         if (done) await gql("mutation($id:String!,$s:String!){issueUpdate(id:$id,input:{stateId:$s}){success}}", { id: r.ref, s: done.id });
-      } finally { dropRef(r.id); }
+      } finally { await dropRef(r.id); }
     }
   }
 }

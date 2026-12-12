@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import { db, getSqlite, monitors } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { db, monitors, statusGroupMonitors, statusGroups, statusPages } from "@/db";
 import { uptimeFor } from "@/lib/stats";
 export const dynamic = "force-dynamic";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -7,7 +7,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 export async function GET(_r: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [m] = await db.select().from(monitors).where(eq(monitors.id, id));
-  const shown = !!m && !!getSqlite().prepare(`SELECT 1 FROM status_group_monitors l JOIN status_groups g ON g.id = l.group_id JOIN status_pages p ON p.id = g.page_id WHERE l.monitor_id = ? AND p.access_password = '' LIMIT 1`).get(id);
+  const shown = !!m && (await db.select({ x: statusGroupMonitors.id }).from(statusGroupMonitors).innerJoin(statusGroups, eq(statusGroups.id, statusGroupMonitors.groupId)).innerJoin(statusPages, eq(statusPages.id, statusGroups.pageId)).where(and(eq(statusGroupMonitors.monitorId, id), eq(statusPages.accessPassword, ""))).limit(1)).length > 0;
   const label = shown ? m!.name.slice(0, 24) : "monitor";
   const up = shown ? await uptimeFor(id, 30) : null;
   const text = shown ? `${m!.status === "down" ? "down" : "up"}${up != null ? ` · ${up.toFixed(2)}%` : ""}` : "unknown";

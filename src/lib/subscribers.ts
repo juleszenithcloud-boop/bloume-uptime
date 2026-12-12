@@ -5,8 +5,8 @@ import { getSetting } from "./settings";
 import { geminiConfigured } from "./gemini";
 import { polishIncidentEmail } from "./ai";
 
-export function smtpConfig(): Record<string, string> | null {
-  const c = db.select().from(channels).where(eq(channels.type, "email")).all().find((x) => x.enabled);
+export async function smtpConfig(): Promise<Record<string, string> | null> {
+  const c = (await db.select().from(channels).where(eq(channels.type, "email"))).find((x) => x.enabled);
   return c ? JSON.parse(c.config) : null;
 }
 export async function sendMail(cfg: Record<string, string>, to: string, subject: string, text: string) {
@@ -19,14 +19,14 @@ const base = () => (process.env.PUBLIC_URL || "http://localhost:3000").replace(/
 /** Email every subscriber of the page(s) concerned by an incident. Best effort, never throws. */
 export async function notifyIncidentSubscribers(incidentId: string) {
   try {
-    const cfg = smtpConfig();
+    const cfg = await smtpConfig();
     if (!cfg) return;
-    const inc = db.select().from(incidents).where(eq(incidents.id, incidentId)).get();
+    const [inc] = await db.select().from(incidents).where(eq(incidents.id, incidentId));
     if (!inc) return;
-    const ups = db.select().from(incidentUpdates).where(eq(incidentUpdates.incidentId, incidentId)).all().sort((a, b) => b.createdAt - a.createdAt);
-    const pages = inc.pageId ? db.select().from(statusPages).where(eq(statusPages.id, inc.pageId)).all() : db.select().from(statusPages).all();
+    const ups = (await db.select().from(incidentUpdates).where(eq(incidentUpdates.incidentId, incidentId))).sort((a, b) => b.createdAt - a.createdAt);
+    const pages = inc.pageId ? await db.select().from(statusPages).where(eq(statusPages.id, inc.pageId)) : await db.select().from(statusPages);
     if (!pages.length) return;
-    const subs = db.select().from(subscribers).where(inArray(subscribers.pageId, pages.map((p) => p.id))).all().filter((s) => s.confirmed);
+    const subs = (await db.select().from(subscribers).where(inArray(subscribers.pageId, pages.map((p) => p.id)))).filter((s) => s.confirmed);
     const ai = getSetting("aiEmails") === "true" && geminiConfigured();
     const texts = new Map<string, { subject: string; body: string }>();
     for (const p of pages) {

@@ -1,9 +1,9 @@
-import { db, getSqlite, monitors, statusPages, statusGroups, statusGroupMonitors } from "@/db";
+import { db, isPg, getSqlite, monitors, statusPages, statusGroups, statusGroupMonitors } from "@/db";
 import { asc, eq } from "drizzle-orm";
 import { parseMonitorInput } from "./monitor-input";
 import { savePage } from "./pages";
 
-export const VERSION = "1.6.0";
+export const VERSION = "1.7.0";
 
 export async function exportAll() {
   const ms = await db.select().from(monitors);
@@ -70,4 +70,7 @@ export async function importAll(d: Dump & { monitorList?: Kuma[] }) {
   return { monitors: nm, statusPages: np };
 }
 
-export const backupBuffer = () => getSqlite().serialize();
+export const backupBuffer = () => {
+  if (isPg) throw new Error("Database download is only available with SQLite; use pg_dump with PostgreSQL");
+  return getSqlite().serialize();
+};

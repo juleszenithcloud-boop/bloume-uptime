@@ -8,6 +8,6 @@ export const GET = withAuth(async () => json((await db.select().from(probes).ord
 export const POST = withAuth(async (req: NextRequest) => {
   const b = await body<{ name?: string; region?: string; lat?: number; lon?: number }>(req);
   if (!b.name?.trim()) return err("Name is required");
-  const { probe, token } = createProbe(b.name, b.region ?? "", b.lat, b.lon);
+  const { probe, token } = await createProbe(b.name, b.region ?? "", b.lat, b.lon);
   return json({ id: probe.id, name: probe.name, region: probe.region, token }, 201);
 }, { admin: true });

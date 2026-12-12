@@ -7,7 +7,7 @@ import { gte } from "drizzle-orm";
 
 export async function getOverview() {
   const ms = await db.select().from(monitors);
-  const windows = allWindows();
+  const windows = await allWindows();
   const maint = (m: (typeof ms)[number]) => inMaintenance(m, windows);
   const active = ms.filter((m) => !m.paused && !maint(m));
   const lat = active.filter((m) => m.lastLatency != null).map((m) => m.lastLatency as number);

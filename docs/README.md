@@ -4,6 +4,7 @@
 |---|---|
 | [Docker / Docker Compose](deploy/docker.md) | Any VPS or home server with Docker (also Portainer) |
 | [Render / Fly.io / Railway](deploy/paas.md) | One-click / managed platforms with a persistent volume |
+| [High availability](deploy/high-availability.md) | PostgreSQL, several instances, failover |
 | [Coolify](deploy/coolify.md) | Self-hosted PaaS, one-click redeploys |
 | [Pterodactyl](deploy/pterodactyl.md) | Game-hosting panels (egg included) |
 | [Plesk](deploy/plesk.md) | Shared / VPS hosting managed with Plesk |

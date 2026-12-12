@@ -1,6 +1,6 @@
-import { eq, lt } from "drizzle-orm";
+import { sql, eq, lt } from "drizzle-orm";
 import { and, isNull } from "drizzle-orm";
-import { db, getSqlite, monitors, checks, dailyStats, events, auditLog, incidents, incidentUpdates } from "@/db";
+import { db, transact, isPg, getSqlite, monitors, checks, dailyStats, events, auditLog, incidents, incidentUpdates } from "@/db";
 import { getSetting } from "./settings";
 import { notifyIncidentSubscribers } from "./subscribers";
 import { runCheck, type CheckResult } from "./checks";
@@ -10,7 +10,8 @@ import { setSetting } from "./settings";
 import { geminiConfigured } from "./gemini";
 import { polishDigest } from "./ai";
 import { explainOutage } from "./rootcause";
-import { bus } from "./bus";
+import { publishCheck } from "./bus";
+import { acquireLeadership, releaseLeadership } from "./leader";
 import { HUB, quorum, saveLocation } from "./probes";
 import fs from "node:fs";
 import path from "node:path";
@@ -22,13 +23,13 @@ import { allWindows, inMaintenance } from "./maintenance";
 type Monitor = typeof monitors.$inferSelect;
 const g = globalThis as unknown as { __buEngine?: { timer: NodeJS.Timeout; running: Set<string>; sslAlert: Map<string, number>; reminders: Map<string, number>; lastClean: number } };
 
-export function recordResult(m: Monitor, r: CheckResult, now = Date.now(), opts: { fromQuorum?: boolean; partial?: boolean } = {}) {
+export async function recordResult(m: Monitor, r: CheckResult, now = Date.now(), opts: { fromQuorum?: boolean; partial?: boolean } = {}) {
   const prev = m.status;
   let partial = !!opts.partial;
   if (m.multi && !opts.fromQuorum) {
     // multi-location monitor: this hub result is one vote; the effective status is decided by majority
-    saveLocation(m.id, HUB, r, now);
-    const q = quorum(m.id, m.intervalSec, now);
+    await saveLocation(m.id, HUB, r, now);
+    const q = await quorum(m.id, m.intervalSec, now);
     partial = q.partial;
     r = { ...r, up: q.up, error: q.up ? (q.partial ? q.error ?? undefined : r.error) : q.error ?? r.error };
   }
@@ -37,31 +38,32 @@ export function recordResult(m: Monitor, r: CheckResult, now = Date.now(), opts:
   let failCount = 0;
   if (r.up) status = partial || (m.slowMs > 0 && r.latency != null && r.latency > m.slowMs) ? "degraded" : "up";
   else { failCount = m.failCount + 1; status = wasUp && failCount < m.failThreshold ? prev : "down"; }
-  getSqlite().transaction(() => {
-    if (!opts.fromQuorum) db.insert(checks).values({ monitorId: m.id, ts: now, up: r.up, latency: r.latency, code: r.code ?? null, error: r.error ?? null }).run();
-    if (!opts.fromQuorum) getSqlite().prepare(
-      `INSERT INTO daily_stats (monitor_id, day, total, up, lat_sum) VALUES (?, ?, 1, ?, ?)
-       ON CONFLICT(monitor_id, day) DO UPDATE SET total = total + 1, up = up + excluded.up, lat_sum = lat_sum + excluded.lat_sum`,
-    ).run(m.id, dayKey(now), r.up ? 1 : 0, r.latency ?? 0);
-    db.update(monitors).set({
+  await transact(async (db) => {
+    if (!opts.fromQuorum) {
+      await db.insert(checks).values({ monitorId: m.id, ts: now, up: r.up, latency: r.latency, code: r.code ?? null, error: r.error ?? null });
+      const upN = r.up ? 1 : 0, lat = r.latency ?? 0;
+      await db.insert(dailyStats).values({ monitorId: m.id, day: dayKey(now), total: 1, up: upN, latSum: lat })
+        .onConflictDoUpdate({ target: [dailyStats.monitorId, dailyStats.day], set: { total: sql`${dailyStats.total} + 1`, up: sql`${dailyStats.up} + ${upN}`, latSum: sql`${dailyStats.latSum} + ${lat}` } });
+    }
+    await db.update(monitors).set({
       status, failCount, lastCheckAt: now, lastLatency: r.latency, lastError: r.error ?? null,
       sslExpiresAt: r.sslExpiresAt ?? m.sslExpiresAt, statusChangedAt: prev !== status ? now : m.statusChangedAt,
-    }).where(eq(monitors.id, m.id)).run();
-  })();
-  if (prev !== status) handleTransition(m, r, status, now);
-  bus.emit("check", { monitorId: m.id, status, latency: r.latency, ts: now });
+    }).where(eq(monitors.id, m.id));
+  });
+  if (prev !== status) await handleTransition(m, r, status, now);
+  publishCheck({ monitorId: m.id, status, latency: r.latency, ts: now });
   const goesDown = status === "down" && prev !== "down", recovers = status !== "down" && prev === "down";
-  const alert = goesDown ? openAlert(m.id, now) : null;
+  const alert = goesDown ? await openAlert(m.id, now) : null;
   if ((goesDown || recovers) && prev !== "pending") {
     g.__buEngine?.reminders.delete(m.id);
-    if (recovers) resolveAlerts(m.id, now);
+    if (recovers) await resolveAlerts(m.id, now);
     const base = { kind: (recovers ? "up" : "down") as "up" | "down", monitor: m.name, target: m.type === "push" ? "heartbeat" : m.target, message: recovers ? "Monitor is back up." : (r.error ?? "Check failed") + (alert && getPolicy().length ? `\nAcknowledge: ${ackUrl(alert.token)}` : ""), at: now, monitorId: m.id };
     if (goesDown && getSetting("aiRootCause") === "true" && geminiConfigured()) {
       // AI triage: wait a few seconds so the alert can include it; never block or fail the alert because of it
       void (async () => {
         let analysis = "";
         try { analysis = await Promise.race([explainOutage(m.id, getSetting("aiLanguage")), new Promise<string>((_, rej) => setTimeout(() => rej(new Error("timeout")), 12000))]); } catch {}
-        if (analysis) db.update(events).set({ analysis }).where(and(eq(events.monitorId, m.id), eq(events.ts, now), eq(events.status, "down"))).run();
+        if (analysis) await db.update(events).set({ analysis }).where(and(eq(events.monitorId, m.id), eq(events.ts, now), eq(events.status, "down")));
         await notifyAll({ ...base, message: analysis ? `${base.message}\n\n🤖 ${analysis}` : base.message });
       })();
     } else void notifyAll(base);
@@ -75,17 +77,17 @@ export function recordResult(m: Monitor, r: CheckResult, now = Date.now(), opts:
 }
 
 /** Log the status change and (optionally) open/resolve an automatic incident. */
-function handleTransition(m: Monitor, r: CheckResult, status: string, now: number) {
-  db.insert(events).values({ monitorId: m.id, ts: now, status, message: r.error ?? (status === "down" ? null : "Recovered") }).run();
+async function handleTransition(m: Monitor, r: CheckResult, status: string, now: number) {
+  await db.insert(events).values({ monitorId: m.id, ts: now, status, message: r.error ?? (status === "down" ? null : "Recovered") });
   if (getSetting("autoIncidents") !== "true") return;
-  const open = db.select().from(incidents).where(and(eq(incidents.monitorId, m.id), eq(incidents.auto, true), isNull(incidents.resolvedAt))).get();
+  const [open] = await db.select().from(incidents).where(and(eq(incidents.monitorId, m.id), eq(incidents.auto, true), isNull(incidents.resolvedAt)));
   if (status === "down" && !open) {
-    const i = db.insert(incidents).values({ title: `${m.name} is experiencing issues`, impact: getSetting("autoIncidentImpact"), auto: true, monitorId: m.id }).returning().get();
-    db.insert(incidentUpdates).values({ incidentId: i.id, status: "investigating", message: "Our monitoring detected a problem. We are investigating." }).run();
+    const [i] = await db.insert(incidents).values({ title: `${m.name} is experiencing issues`, impact: getSetting("autoIncidentImpact"), auto: true, monitorId: m.id }).returning();
+    await db.insert(incidentUpdates).values({ incidentId: i.id, status: "investigating", message: "Our monitoring detected a problem. We are investigating." });
     void notifyIncidentSubscribers(i.id);
   } else if (status !== "down" && open) {
-    db.update(incidents).set({ status: "resolved", resolvedAt: now }).where(eq(incidents.id, open.id)).run();
-    db.insert(incidentUpdates).values({ incidentId: open.id, status: "resolved", message: "The service is operating normally again." }).run();
+    await db.update(incidents).set({ status: "resolved", resolvedAt: now }).where(eq(incidents.id, open.id));
+    await db.insert(incidentUpdates).values({ incidentId: open.id, status: "resolved", message: "The service is operating normally again." });
     void notifyIncidentSubscribers(open.id);
   }
 }
@@ -100,19 +102,20 @@ export async function checkMonitor(m: Monitor, persist = true): Promise<CheckRes
     await sleep(Math.min(2000, m.timeoutMs));
     r = await runCheck(m);
   }
-  if (persist) recordResult(m, r);
+  if (persist) await recordResult(m, r);
   return r;
 }
 
 export async function recordPush(m: Monitor, ok = true, msg?: string) {
-  recordResult(m, { up: ok, latency: null, error: ok ? undefined : msg || "Heartbeat reported failure" });
+  await recordResult(m, { up: ok, latency: null, error: ok ? undefined : msg || "Heartbeat reported failure" });
 }
 
 async function tick() {
   const eng = g.__buEngine!;
   const now = Date.now();
-  const all = db.select().from(monitors).all();
-  const windows = allWindows();
+  if (!(await acquireLeadership(now))) return; // another instance runs the engine
+  const all = await db.select().from(monitors);
+  const windows = await allWindows();
   const repeat = Number(getSetting("repeatMinutes")) * 60000;
   for (const m of all) {
     if (m.paused || eng.running.has(m.id) || inMaintenance(m, windows, now)) continue;
@@ -127,7 +130,7 @@ async function tick() {
     if (m.type === "push") {
       // grace period: 1.5x interval from last heartbeat (or creation)
       const ref = m.lastCheckAt ?? m.createdAt;
-      if (now - ref > m.intervalSec * 1500 && m.status !== "down") recordResult(m, { up: false, latency: null, error: "No heartbeat received" }, now);
+      if (now - ref > m.intervalSec * 1500 && m.status !== "down") await recordResult(m, { up: false, latency: null, error: "No heartbeat received" }, now);
       continue;
     }
     if (!due) continue;
@@ -135,7 +138,7 @@ async function tick() {
     eng.running.add(m.id);
     checkMonitor(m).catch((e) => console.error("[engine]", m.name, e)).finally(() => eng.running.delete(m.id));
   }
-  if (now - eng.lastClean > 3600000) { eng.lastClean = now; cleanup(); }
+  if (now - eng.lastClean > 3600000) { eng.lastClean = now; cleanup().catch((e) => console.error("[cleanup]", e)); }
   maybeSendDigest(now).catch(() => {});
   maybeSendMonthlyReport(now).catch((e) => console.error("[report]", e));
   maybeBackup(now).catch((e) => console.error("[backup]", e));
@@ -168,7 +171,7 @@ export async function maybeSendMonthlyReport(now = Date.now()) {
 /** Daily consistent copy of the SQLite DB in <data dir>/backups (keeps BACKUP_KEEP_DAYS, default 7). */
 export async function maybeBackup(now = Date.now()) {
   const file = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "bloume-uptime.db");
-  if (file === ":memory:" || process.env.AUTO_BACKUP === "false") return false;
+  if (isPg || file === ":memory:" || process.env.AUTO_BACKUP === "false") return false; // PostgreSQL: use pg_dump / managed backups
   const today = dayKey(now);
   if (getSetting("lastBackup") === today) return false;
   setSetting("lastBackup", today);
@@ -182,22 +185,22 @@ export async function maybeBackup(now = Date.now()) {
 }
 
 /** A probe reported: re-evaluate the majority and apply a status change if the effective result changed. */
-export function reevaluateFromProbes(monitorId: string, now = Date.now()) {
-  const m = db.select().from(monitors).where(eq(monitors.id, monitorId)).get();
+export async function reevaluateFromProbes(monitorId: string, now = Date.now()) {
+  const [m] = await db.select().from(monitors).where(eq(monitors.id, monitorId));
   if (!m || !m.multi || m.paused) return;
-  const q = quorum(m.id, m.intervalSec, now);
+  const q = await quorum(m.id, m.intervalSec, now);
   const want = !q.up ? "down" : q.partial ? "degraded" : "up";
   if (want === m.status || m.status === "pending") return;
   if (want === "up" && m.status === "degraded" && m.slowMs > 0 && (m.lastLatency ?? 0) > m.slowMs) return; // still degraded because of the slow threshold
-  recordResult(m, { up: q.up, latency: m.lastLatency, error: q.error ?? undefined }, now, { fromQuorum: true, partial: q.partial });
+  await recordResult(m, { up: q.up, latency: m.lastLatency, error: q.error ?? undefined }, now, { fromQuorum: true, partial: q.partial });
 }
 
-export function cleanup(days = Number(process.env.DATA_RETENTION_DAYS) || 90) {
+export async function cleanup(days = Number(process.env.DATA_RETENTION_DAYS) || 90) {
   const cutoff = Date.now() - days * 86400000;
-  db.delete(checks).where(lt(checks.ts, cutoff)).run();
-  db.delete(dailyStats).where(lt(dailyStats.day, dayKey(cutoff))).run();
-  db.delete(events).where(lt(events.ts, cutoff)).run();
-  db.delete(auditLog).where(lt(auditLog.ts, cutoff)).run();
+  await db.delete(checks).where(lt(checks.ts, cutoff));
+  await db.delete(dailyStats).where(lt(dailyStats.day, dayKey(cutoff)));
+  await db.delete(events).where(lt(events.ts, cutoff));
+  await db.delete(auditLog).where(lt(auditLog.ts, cutoff));
 }
 
 export function startEngine() {
@@ -208,6 +211,7 @@ export function startEngine() {
   setTimeout(() => tick().catch(() => {}), 1500);
   console.log("[bloume-uptime] monitor engine started");
 }
-export function stopEngine() {
+export async function stopEngine() {
   if (g.__buEngine) { clearInterval(g.__buEngine.timer); g.__buEngine = undefined; }
+  await releaseLeadership();
 }

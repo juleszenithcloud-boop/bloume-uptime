@@ -1,6 +1,6 @@
 import { normalizeStyle } from "./page-style";
 import { eq, ne } from "drizzle-orm";
-import { db, getSqlite, statusPages, statusGroups, statusGroupMonitors } from "@/db";
+import { db, transact, statusPages, statusGroups, statusGroupMonitors } from "@/db";
 import bcrypt from "bcryptjs";
 import { slugify } from "./utils";
 
@@ -19,22 +19,22 @@ export async function savePage(id: string | null, b: Input) {
     accent: /^#[0-9a-fA-F]{6}$/.test(String(b.accent)) ? String(b.accent) : "#7c83ff", isHome: Boolean(b.isHome),
     ...(b.style !== undefined ? { style: JSON.stringify(normalizeStyle(b.style)) } : {}) };
   const access = b.accessPassword ? { accessPassword: await bcrypt.hash(String(b.accessPassword), 10) } : b.clearPassword ? { accessPassword: "" } : {};
-  return getSqlite().transaction(() => {
+  return transact(async (db) => {
     let pageId = id;
     if (id) {
-      const r = db.update(statusPages).set({ ...values, ...access }).where(eq(statusPages.id, id)).returning().get();
+      const [r] = await db.update(statusPages).set({ ...values, ...access }).where(eq(statusPages.id, id)).returning();
       if (!r) throw new Error("Not found");
-    } else pageId = db.insert(statusPages).values({ ...values, ...access }).returning().get().id;
-    if (values.isHome) db.update(statusPages).set({ isHome: false }).where(ne(statusPages.id, pageId!)).run();
+    } else pageId = (await db.insert(statusPages).values({ ...values, ...access }).returning())[0].id;
+    if (values.isHome) await db.update(statusPages).set({ isHome: false }).where(ne(statusPages.id, pageId!));
     if (b.groups) {
-      db.delete(statusGroups).where(eq(statusGroups.pageId, pageId!)).run();
-      b.groups.forEach((g, gi) => {
-        const gr = db.insert(statusGroups).values({ pageId: pageId!, name: g.name || "Services", position: gi }).returning().get();
-        g.monitorIds.forEach((mid, mi) => db.insert(statusGroupMonitors).values({ groupId: gr.id, monitorId: mid, position: mi }).run());
-      });
+      await db.delete(statusGroups).where(eq(statusGroups.pageId, pageId!));
+      for (const [gi, g] of b.groups.entries()) {
+        const [gr] = await db.insert(statusGroups).values({ pageId: pageId!, name: g.name || "Services", position: gi }).returning();
+        for (const [mi, mid] of g.monitorIds.entries()) await db.insert(statusGroupMonitors).values({ groupId: gr.id, monitorId: mid, position: mi });
+      }
     }
-    const row = db.select().from(statusPages).where(eq(statusPages.id, pageId!)).get()!;
+    const row = (await db.select().from(statusPages).where(eq(statusPages.id, pageId!)))[0];
     const { accessPassword, ...safe } = row;
     return { ...safe, hasPassword: !!accessPassword };
-  })();
+  });
 }

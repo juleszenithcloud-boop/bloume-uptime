@@ -3,7 +3,7 @@ import { db, maintenances, monitors } from "@/db";
 type Monitor = typeof monitors.$inferSelect;
 export type Window = typeof maintenances.$inferSelect;
 
-export const allWindows = () => db.select().from(maintenances).all();
+export const allWindows = async () => await db.select().from(maintenances);
 const ids = (w: Window): string[] => { try { return JSON.parse(w.monitorIds); } catch { return []; } };
 /** A window with no monitor ids applies to every monitor. */
 export const windowCovers = (w: Window, monitorId: string) => { const l = ids(w); return l.length === 0 || l.includes(monitorId); };

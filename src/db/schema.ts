@@ -89,6 +89,7 @@ export const externalRefs = sqliteTable("external_refs", { id: id(), channelId: 
 export const probes = sqliteTable("probes", { id: id(), name: text("name").notNull(), region: text("region").notNull().default(""), lat: real("lat"), lon: real("lon"), tokenHash: text("token_hash").notNull().unique(), lastSeen: integer("last_seen"), createdAt: integer("created_at").notNull().$defaultFn(now) });
 export const probeResults = sqliteTable("probe_results", { monitorId: text("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }), probeId: text("probe_id").notNull(), ts: integer("ts").notNull(),
   up: integer("up", { mode: "boolean" }).notNull(), latency: integer("latency"), error: text("error") }, (t) => ({ pk: primaryKey({ columns: [t.monitorId, t.probeId] }) }));
+export const leaderLease = sqliteTable("leader_lease", { id: text("id").primaryKey(), holder: text("holder").notNull(), expiresAt: integer("expires_at").notNull() });
 export const settings = sqliteTable("settings", { key: text("key").primaryKey(), value: text("value").notNull() });
 
 export const MIGRATION = `
@@ -124,6 +125,7 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (id TEXT PRIMARY KEY, endpoint TEX
 CREATE TABLE IF NOT EXISTS external_refs (id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, monitor_id TEXT NOT NULL, ref TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS probes (id TEXT PRIMARY KEY, name TEXT NOT NULL, region TEXT NOT NULL DEFAULT '', token_hash TEXT NOT NULL UNIQUE, last_seen INTEGER, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS probe_results (monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE, probe_id TEXT NOT NULL, ts INTEGER NOT NULL, up INTEGER NOT NULL, latency INTEGER, error TEXT, PRIMARY KEY (monitor_id, probe_id));
+CREATE TABLE IF NOT EXISTS leader_lease (id TEXT PRIMARY KEY, holder TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notification_channels (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}',
  enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);

@@ -55,14 +55,14 @@ export async function getStatusPageData(slug: string) {
   const links = groups.length ? await db.select().from(statusGroupMonitors).where(inArray(statusGroupMonitors.groupId, groups.map((g) => g.id))).orderBy(asc(statusGroupMonitors.position)) : [];
   const ids = [...new Set(links.map((l) => l.monitorId))];
   const mons = ids.length ? await db.select().from(monitors).where(inArray(monitors.id, ids)) : [];
-  const windows = allWindows();
+  const windows = await allWindows();
   const bars = await dailyBars(ids, 90);
   const monData = new Map<string, unknown>();
   for (const m of mons) {
     const b = bars[m.id];
     const t = b.reduce((a, d) => a + d.total, 0);
     const spark = await latencySeries(m.id, 24, 40);
-    monData.set(m.id, { id: m.id, name: m.name, status: m.paused ? "paused" : inMaintenance(m, windows) ? "maintenance" : m.status, uptime90: pct(b.reduce((a, d) => a + d.up, 0), t), bars: b, spark, regions: m.multi ? regionsFor(m.id, m.intervalSec) : [] });
+    monData.set(m.id, { id: m.id, name: m.name, status: m.paused ? "paused" : inMaintenance(m, windows) ? "maintenance" : m.status, uptime90: pct(b.reduce((a, d) => a + d.up, 0), t), bars: b, spark, regions: m.multi ? await regionsFor(m.id, m.intervalSec) : [] });
   }
   const all = await incidentsWithUpdates(Date.now() - 14 * DAY);
   const mine = all.filter((i) => !i.pageId || i.pageId === page.id);

@@ -560,5 +560,6 @@ export const FR_DICT: Record<string, string> = {
  "Project key (e.g. OPS)": "Clé du projet (ex. OPS)",
  "Issue type (default: Task)": "Type de ticket (défaut : Task)",
  "Linear API key": "Clé API Linear",
- "Team key (e.g. ENG) or ID": "Clé d'équipe (ex. ENG) ou ID"
+ "Team key (e.g. ENG) or ID": "Clé d'équipe (ex. ENG) ou ID",
+ "Database download is only available with SQLite; use pg_dump with PostgreSQL": "Le téléchargement de la base n'est disponible qu'avec SQLite ; utilisez pg_dump avec PostgreSQL"
 };

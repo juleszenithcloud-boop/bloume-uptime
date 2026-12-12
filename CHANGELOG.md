@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.0
+- **High availability with PostgreSQL** (optional): `DATABASE_URL`, lease-based leader election with failover, `docker-compose.ha.yml`. SQLite stays the default.
+
 ## 1.6.0
 - **Jira Cloud and Linear** channels: an issue is opened when a monitor goes down and resolved (commented + moved to Done) on recovery.
 

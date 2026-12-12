@@ -73,6 +73,7 @@ Single process · Next.js 15 + SQLite · no Redis, no external worker · English
 - **More checks:** DNS records, JSON path assertions, tags. **Private status pages** (password), maintenance calendar (ICS), Uptime Kuma import.
 - **AI assistant (optional, bring your own Gemini key):** reorganises monitors and status pages, audits your setup, drafts incident updates and polishes subscriber emails.
 - **Incident response:** AI probable cause on each outage, on-call escalation with acknowledge links, Web Push, SMS / voice (Twilio), PagerDuty, Opsgenie, GitHub issues, Jira, Linear.
+- **High availability (optional):** run several instances on PostgreSQL with automatic failover — [guide](docs/deploy/high-availability.md).
 - **Live & multi-region:** status pages update in real time (SSE); optional remote probes vote by majority and show per-region results.
 - **More monitors:** multi-step API flows, domain expiry (RDAP), DNS, JSON assertions. **TV mode** wall display, PDF SLA reports (monthly email), daily DB backups.
 - **Reports:** SLA CSV, weekly email digest.

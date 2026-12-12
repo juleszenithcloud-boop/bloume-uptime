@@ -1,21 +1,35 @@
-// DB abstraction: all app code imports `db` + schema from here. Swapping to PostgreSQL means
-// replacing this module (drizzle-orm/node-postgres) and the schema's dialect imports.
+// DB abstraction. SQLite (better-sqlite3, default) or PostgreSQL (DATABASE_URL=postgres://…, node-postgres;
+// `pglite:` URLs run an in-process Postgres for tests). All app code imports `db` + the tables from here;
+// the SQLite table objects are the TypeScript source of truth and are swapped for their pg twins at runtime.
 import Database from "better-sqlite3";
-import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { drizzle as drizzleSqlite, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
+import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
+import { sql, type SQL } from "drizzle-orm";
+import pg from "pg";
+
 import fs from "node:fs";
 import path from "node:path";
-import * as schema from "./schema";
+import * as sqliteSchema from "./schema";
+import * as pgSchema from "./schema.pg";
+import { pgStatements } from "./pg-ddl";
 
-type DB = BetterSQLite3Database<typeof schema>;
-const g = globalThis as unknown as { __bu?: { sqlite: Database.Database; db: DB } };
+type DB = BetterSQLite3Database<typeof sqliteSchema>;
+type Kind = "sqlite" | "pg";
+const URL_ = process.env.DATABASE_URL ?? "";
+export const dbKind: Kind = /^(postgres(ql)?|pglite):/i.test(URL_) ? "pg" : "sqlite";
+export const isPg = dbKind === "pg";
 
-function init() {
+type State = { kind: Kind; db: DB; sqlite?: Database.Database; pool?: { end(): Promise<void> }; ready: Promise<void> };
+const g = globalThis as unknown as { __bu?: State };
+
+function initSqlite(): State {
   const file = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "bloume-uptime.db");
   if (file !== ":memory:") fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
   const sqlite = new Database(file);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
-  sqlite.exec(schema.MIGRATION);
+  sqlite.exec(sqliteSchema.MIGRATION);
   // additive migrations for databases created by older versions
   const addCol = (table: string, col: string, ddl: string) => {
     const cols = (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
@@ -53,13 +67,72 @@ function init() {
   addCol("probes", "lon", "REAL");
   addCol("monitors", "multi", "INTEGER NOT NULL DEFAULT 0");
   addCol("sessions", "ua", "TEXT NOT NULL DEFAULT ''");
-  return { sqlite, db: drizzle(sqlite, { schema }) };
+  return { kind: "sqlite", sqlite, db: drizzleSqlite(sqlite, { schema: sqliteSchema }), ready: Promise.resolve() };
 }
-export function getDb(): DB {
-  return (g.__bu ??= init()).db;
+
+function initPg(): State {
+  let db: unknown, pool: State["pool"];
+  if (/^pglite:/i.test(URL_)) {
+    // in-process Postgres (WASM) for tests; a dev dependency, so it is required lazily and never bundled
+    const { PGlite } = process.getBuiltinModule("module").createRequire(path.join(process.cwd(), "noop.js"))("@electric-sql/pglite") as typeof import("@electric-sql/pglite");
+    const client = new PGlite();
+    db = drizzlePglite(client, { schema: pgSchema });
+  } else {
+    const p = new pg.Pool({ connectionString: URL_, max: Number(process.env.PG_POOL_MAX) || 10, connectionTimeoutMillis: 10000 });
+    p.on("error", (e) => console.error("[pg] pool error:", e.message));
+    pool = p;
+    db = drizzlePg(p, { schema: pgSchema });
+  }
+  const d = db as DB;
+  type Exec = { execute(q: SQL): Promise<unknown> };
+  // One transaction holding an advisory lock, so instances starting together do not race on CREATE TABLE.
+  const migrate = () => (d as unknown as { transaction(cb: (tx: Exec) => Promise<void>): Promise<void> }).transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(727274)`);
+    for (const stmt of pgStatements()) await tx.execute(sql.raw(stmt));
+  });
+  // The database may still be starting (docker compose, managed failover): retry for about a minute.
+  const ready = (async () => {
+    for (let attempt = 1; ; attempt++) {
+      try { await migrate(); return; } catch (e) {
+        if (attempt >= 30) throw e;
+        console.warn(`[pg] database not ready (${((e as { cause?: Error }).cause ?? (e as Error)).message}); retrying…`);
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  })();
+  return { kind: "pg", db: d, pool, ready };
 }
+
+const state = (): State => (g.__bu ??= isPg ? initPg() : initSqlite());
+/** Resolves once the schema exists (immediate for SQLite). Awaited at start-up and by tests. */
+export const initDb = () => state().ready;
+export const getDb = (): DB => state().db;
 export function getSqlite(): Database.Database {
-  return (g.__bu ??= init()).sqlite;
+  const s = state();
+  if (!s.sqlite) throw new Error("SQLite-only operation on a PostgreSQL database");
+  return s.sqlite;
 }
 export const db: DB = new Proxy({} as DB, { get: (_t, p) => (getDb() as never)[p] });
-export * from "./schema";
+
+/** Run `fn` atomically. SQLite: BEGIN/COMMIT around the (synchronous-under-the-hood) queries; PostgreSQL: a real transaction. */
+export async function transact<T>(fn: (d: DB) => Promise<T>): Promise<T> {
+  const s = state();
+  if (s.sqlite) {
+    s.sqlite.exec("BEGIN IMMEDIATE");
+    try { const r = await fn(s.db); s.sqlite.exec("COMMIT"); return r; } catch (e) { s.sqlite.exec("ROLLBACK"); throw e; }
+  }
+  return (s.db as unknown as { transaction<R>(cb: (tx: DB) => Promise<R>): Promise<R> }).transaction(fn);
+}
+/** Raw SELECT returning rows (dialect-independent through drizzle's sql tag). */
+export async function sqlRows<T = Record<string, unknown>>(q: SQL): Promise<T[]> {
+  const s = state();
+  if (s.sqlite) return s.db.all(q) as T[];
+  const r = (await (s.db as unknown as { execute(q: SQL): Promise<{ rows: T[] }> }).execute(q));
+  return r.rows;
+}
+export async function closeDb() { const s = g.__bu; if (s?.pool) await s.pool.end(); s?.sqlite?.close(); g.__bu = undefined; }
+
+// Runtime: use the pg twins when running on PostgreSQL (their TypeScript types are the SQLite ones).
+const S = (isPg ? pgSchema : sqliteSchema) as typeof sqliteSchema;
+export const { users, sessions, apiKeys, monitors, checks, dailyStats, statusPages, statusGroups, statusGroupMonitors, incidents, incidentUpdates, channels, events, auditLog, maintenances, subscribers, alerts, pushSubscriptions, externalRefs, probes, probeResults, leaderLease, settings } = S;
+export const MIGRATION = sqliteSchema.MIGRATION;

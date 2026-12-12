@@ -1,5 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
-import { db, statusPages, statusGroups, statusGroupMonitors } from "@/db";
+import { db, isPg, monitors, statusPages, statusGroups, statusGroupMonitors } from "@/db";
 import { canViewPage } from "@/lib/pageaccess";
 import { bus, type CheckEvent } from "@/lib/bus";
 export const dynamic = "force-dynamic";
@@ -20,9 +20,23 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     start(controller) {
       const send = (s: string) => { try { controller.enqueue(enc.encode(s)); } catch { cleanup(); } };
       const onCheck = (e: CheckEvent) => { if (ids.has(e.monitorId)) send(`data: ${JSON.stringify(e)}\n\n`); };
-      bus.on("check", onCheck);
+      // PostgreSQL: any instance may run the check, so watch the database; SQLite: the engine is in this process.
+      const seen = new Map<string, number>();
+      let first = true;
+      const poll = async () => {
+        const rows = await db.select().from(monitors).where(inArray(monitors.id, [...ids]));
+        for (const m of rows) {
+          const at = m.lastCheckAt ?? 0;
+          if (!first && at > (seen.get(m.id) ?? 0)) onCheck({ monitorId: m.id, status: m.status, latency: m.lastLatency, ts: at });
+          seen.set(m.id, at);
+        }
+        first = false;
+      };
+      let poller: ReturnType<typeof setInterval> | undefined;
+      if (isPg && ids.size) { void poll().catch(() => undefined); poller = setInterval(() => { poll().catch(() => undefined); }, 2000); }
+      else bus.on("check", onCheck);
       const ping = setInterval(() => send(": ping\n\n"), 25000);
-      cleanup = () => { bus.off("check", onCheck); clearInterval(ping); try { controller.close(); } catch {} };
+      cleanup = () => { bus.off("check", onCheck); clearInterval(ping); if (poller) clearInterval(poller); try { controller.close(); } catch {} };
       req.signal.addEventListener("abort", cleanup);
       send("retry: 5000\n\ndata: {\"hello\":true}\n\n");
     },

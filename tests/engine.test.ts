@@ -40,7 +40,7 @@ describe("engine persistence", () => {
     await checkMonitor(m);
     let [cur] = await db.select().from(monitors).where(eq(monitors.id, m.id));
     expect(cur.status).toBe("up");
-    recordResult(cur, { up: false, latency: null, error: "boom" });
+    await recordResult(cur, { up: false, latency: null, error: "boom" });
     [cur] = await db.select().from(monitors).where(eq(monitors.id, m.id));
     expect(cur.status).toBe("down");
     expect(await db.select().from(checks).where(eq(checks.monitorId, m.id))).toHaveLength(2);
@@ -67,12 +67,12 @@ describe("v1.1 features", () => {
   it("auto incident opens on down and resolves on recovery, with events logged", async () => {
     setSetting("autoIncidents", "true");
     const [m] = await db.insert(monitors).values({ name: "auto", type: "http", target: "http://x", status: "up", retries: 0 }).returning();
-    recordResult(m, { up: false, latency: null, error: "boom" });
+    await recordResult(m, { up: false, latency: null, error: "boom" });
     let inc = await db.select().from(incidents).where(eq(incidents.monitorId, m.id));
     expect(inc).toHaveLength(1);
     expect(inc[0].resolvedAt).toBeNull();
     const [down] = await db.select().from(monitors).where(eq(monitors.id, m.id));
-    recordResult(down, { up: true, latency: 5 });
+    await recordResult(down, { up: true, latency: 5 });
     inc = await db.select().from(incidents).where(eq(incidents.monitorId, m.id));
     expect(inc[0].status).toBe("resolved");
     expect(await db.select().from(events).where(eq(events.monitorId, m.id))).toHaveLength(2);
