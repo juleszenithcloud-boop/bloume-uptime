@@ -6,7 +6,7 @@ const embedded = !process.env.HA_DATABASE_URL;
 const env = { ...process.env, DATABASE_URL: process.env.HA_DATABASE_URL || "postgres://postgres:postgres@127.0.0.1:5433/postgres?sslmode=disable", PG_POOL_MAX: "4", DATA_RETENTION_DAYS: "90" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const procs = [];
-const start = (name, port) => { const p = spawn(process.execPath, ["scripts/start.mjs"], { env: { ...env, PORT: String(port) } }); p.log = ""; p.stdout.on("data", (d) => (p.log += d)); p.stderr.on("data", (d) => (p.log += d)); procs.push(p); return p; };
+const start = (name, port) => { const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], { env: { ...env, PORT: String(port) } }) /* no wrapper: SIGKILL must hit the server itself */; p.log = ""; p.stdout.on("data", (d) => (p.log += d)); p.stderr.on("data", (d) => (p.log += d)); procs.push(p); return p; };
 let failed = 0; const check = (n, ok, x = "") => { console.log(`${ok ? "✓" : "✗"} ${n} ${x}`); if (!ok) failed++; };
 const A = "http://localhost:3301", B = "http://localhost:3302";
 let cookie = "";
