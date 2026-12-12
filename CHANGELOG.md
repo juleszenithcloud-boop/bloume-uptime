@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+- Missing French translations (navigation, monitor presets and detail page, TV mode, settings).
+- Patched PostCSS (bundled by Next) through an npm override; `npm audit` reports no vulnerabilities.
+
 ## 1.7.0
 - **High availability with PostgreSQL** (optional): `DATABASE_URL`, lease-based leader election with failover, `docker-compose.ha.yml`. SQLite stays the default.
 

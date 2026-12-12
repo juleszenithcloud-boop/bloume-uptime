@@ -26,7 +26,7 @@ export default async function Tv({ params }: { params: Promise<{ token: string }
       <header className="mb-6 flex items-center justify-between gap-4">
         <div className="flex items-center gap-4"><span className={`h-5 w-5 rounded-full ${bad ? "animate-pulse bg-bad" : "bg-ok"}`} />
           <h1 className="text-3xl font-semibold tracking-tight md:text-5xl">{bad ? t("{n} monitor(s) down", { n: o.down }) : t("All systems operational")}</h1></div>
-        <div className="text-right text-2xl text-mute md:text-4xl"><TvRefresh /><div className="text-base">{o.uptime != null ? `${o.uptime.toFixed(2)}% · 30d` : ""}</div></div>
+        <div className="text-right text-2xl text-mute md:text-4xl"><TvRefresh /><div className="text-base">{o.uptime != null ? `${o.uptime.toFixed(2)}% · ${t("30d")}` : ""}</div></div>
       </header>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
         {list.map((m) => (

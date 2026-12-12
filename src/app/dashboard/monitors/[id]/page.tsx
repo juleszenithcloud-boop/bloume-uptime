@@ -39,7 +39,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
         <Button variant="ghost" onClick={async () => { await api(`/api/monitors/${id}`, "PATCH", { paused: !m.paused }); reload(); }}>{m.paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}{m.paused ? t("Resume") : t("Pause")}</Button>
         {!readOnly && st?.geminiConfigured && m.status === "down" && <Button variant="ghost" onClick={async () => { setWhy(t("Analysing…")); try { setWhy((await api<{ analysis: string }>("/api/ai/explain", "POST", { monitorId: id })).analysis); } catch (e) { setWhy(""); toast((e as Error).message, false); } }}>✨ {t("Explain this outage")}</Button>}
         {!readOnly && <Select className="w-auto" value="" onChange={async (e) => { const h = Number(e.target.value); if (e.target.value === "") return; await api(`/api/monitors/${id}`, "PATCH", { maintenanceUntil: h ? Date.now() + h * 3600000 : null }); toast(h ? t("Maintenance for {n}h", { n: h }) : t("Maintenance ended")); reload(); }}>
-          <option value="">{t("🛠 Maintenance…")}</option><option value="1">1 hour</option><option value="4">4 hours</option><option value="24">24 hours</option><option value="0">{t("End now")}</option></Select>}
+          <option value="">{t("🛠 Maintenance…")}</option><option value="1">{t("1 hour")}</option><option value="4">{t("4 hours")}</option><option value="24">{t("24 hours")}</option><option value="0">{t("End now")}</option></Select>}
         <Button variant="ghost" title={t("Duplicate")} onClick={async () => { const { id: _i, ...rest } = m as unknown as Record<string, unknown>; void _i; const r = await api<{ id: string }>("/api/monitors", "POST", { ...rest, name: m.name + " (copy)" }); toast(t("Monitor duplicated")); router.push(`/dashboard/monitors/${r.id}`); }}><Copy className="h-4 w-4" /></Button>
         <Button variant="ghost" onClick={() => setEditing(!editing)}><Pencil className="h-4 w-4" />{t("Edit")}</Button>
         <Button variant="danger" onClick={async () => { if (confirm(t("Delete this monitor?"))) { await api(`/api/monitors/${id}`, "DELETE"); router.push("/dashboard/monitors"); } }}><Trash2 className="h-4 w-4" /></Button>
@@ -50,7 +50,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
       {editing && <Modal title={t("Edit monitor")} onClose={() => setEditing(false)}><MonitorForm initial={m} onCancel={() => setEditing(false)} onDone={() => { setEditing(false); toast(t("Monitor updated")); reload(); }} /></Modal>}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Card className="p-4"><div className="text-xs text-mute">{t("Status")}</div><div className="mt-2"><Badge status={m.paused ? "paused" : m.status} /></div></Card>
-        {(["24h", "7d", "30d", "90d"] as const).map((k) => (<Card key={k} className="p-4"><div className="text-xs text-mute">{t("Uptime")} {k}</div><div className="mt-1 text-xl font-semibold tabular-nums text-fg">{d.uptime[k] != null ? `${d.uptime[k]!.toFixed(2)}%` : "—"}</div></Card>))}
+        {(["24h", "7d", "30d", "90d"] as const).map((k) => (<Card key={k} className="p-4"><div className="text-xs text-mute">{t("Uptime")} {t(k)}</div><div className="mt-1 text-xl font-semibold tabular-nums text-fg">{d.uptime[k] != null ? `${d.uptime[k]!.toFixed(2)}%` : "—"}</div></Card>))}
       </div>
       {m.type === "push" && <Card className="mb-6 p-4 text-sm"><div className="mb-2 flex items-center justify-between text-xs text-mute"><span>{t("Heartbeat — call this URL from your cron (GET or POST)")}</span>
         <button className="hover:text-fg" onClick={() => { navigator.clipboard.writeText(`curl -fsS ${window.location.origin}/api/push/${m.pushToken}`); toast(t("curl command copied")); }}>{t("Copy curl")}</button></div>
@@ -60,7 +60,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
       <Card className="mb-6 p-4"><h2 className="mb-3 text-sm font-medium text-fg">{t("Last 90 days")}</h2><UptimeBar days={d.bars} labels={{ none: t("No data"), uptime: t("uptime"), failed: t("failed") }} /><div className="mt-1 flex justify-between text-[11px] text-mute"><span>{t("90 days ago")}</span><span>{t("Today")}</span></div></Card>
       <Card className="mb-6 p-4">
         <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-medium text-fg">{t("Latency")}</h2>
-          <div className="flex gap-1">{["24h", "7d", "30d"].map((r) => <button key={r} onClick={() => setRange(r)} className={`rounded px-2 py-0.5 text-xs ${range === r ? "bg-panel2 text-fg" : "text-mute"}`}>{r}</button>)}</div></div>
+          <div className="flex gap-1">{["24h", "7d", "30d"].map((r) => <button key={r} onClick={() => setRange(r)} className={`rounded px-2 py-0.5 text-xs ${range === r ? "bg-panel2 text-fg" : "text-mute"}`}>{t(r)}</button>)}</div></div>
         <LatencyChart data={d.series} />
         {d.stats && <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 sm:grid-cols-4">{([["Average", d.stats.avg], ["Min", d.stats.min], ["p95", d.stats.p95], ["Max", d.stats.max]] as const).map(([k, v]) => <div key={k}><div className="text-xs text-mute">{t(k)}</div><div className="text-lg font-semibold tabular-nums text-fg">{v} ms</div></div>)}</div>}
       </Card>

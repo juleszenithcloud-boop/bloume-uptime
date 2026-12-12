@@ -102,7 +102,7 @@ export default function Settings() {
 
       <H2>{t("System")}</H2>
       <Card className="grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-3">
-        {sys && ([["Version", sys.version], ["Node", sys.node], ["Uptime", `${Math.floor(sys.uptimeSec / 3600)}h ${Math.floor((sys.uptimeSec % 3600) / 60)}m`], ["Database", `${(sys.dbBytes / 1048576).toFixed(2)} MB`], ["Checks stored", String(sys.checks)], ["Retention", `${sys.retentionDays} days`]] as const).map(([k, v]) => <div key={k}><div className="text-xs text-mute">{t(k)}</div><div className="font-medium text-fg">{v}</div></div>)}
+        {sys && ([["Version", sys.version], ["Node", sys.node], ["Uptime", `${Math.floor(sys.uptimeSec / 3600)}h ${Math.floor((sys.uptimeSec % 3600) / 60)}m`], ["Database", `${(sys.dbBytes / 1048576).toFixed(2)} MB`], ["Checks stored", String(sys.checks)], ["Retention", t("{n} days", { n: sys.retentionDays })]] as const).map(([k, v]) => <div key={k}><div className="text-xs text-mute">{t(k)}</div><div className="font-medium text-fg">{v}</div></div>)}
       </Card>
     </>
   );

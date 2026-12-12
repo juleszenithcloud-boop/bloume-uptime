@@ -561,5 +561,15 @@ export const FR_DICT: Record<string, string> = {
  "Issue type (default: Task)": "Type de ticket (défaut : Task)",
  "Linear API key": "Clé API Linear",
  "Team key (e.g. ENG) or ID": "Clé d'équipe (ex. ENG) ou ID",
- "Database download is only available with SQLite; use pg_dump with PostgreSQL": "Le téléchargement de la base n'est disponible qu'avec SQLite ; utilisez pg_dump avec PostgreSQL"
+ "Database download is only available with SQLite; use pg_dump with PostgreSQL": "Le téléchargement de la base n'est disponible qu'avec SQLite ; utilisez pg_dump avec PostgreSQL",
+ "Probes": "Sondes",
+ "API flow": "Scénario API",
+ "Login → call → assert (multi-step)": "Connexion → appel → vérification (multi-étapes)",
+ "Warns before your domain expires": "Prévient avant l'expiration de votre domaine",
+ "A / MX / TXT / NS resolution": "Résolution A / MX / TXT / NS",
+ "24h": "24 h",
+ "7d": "7 j",
+ "30d": "30 j",
+ "90d": "90 j",
+ "{n} days": "{n} jours"
 };
