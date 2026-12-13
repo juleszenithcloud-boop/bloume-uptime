@@ -12,6 +12,9 @@ export const MONITOR_PRESETS: MonitorPreset[] = [
   { id: "dns", name: "DNS record", emoji: "🧭", desc: "A / MX / TXT / NS resolution", values: { type: "dns", target: "", method: "A", name: "DNS" } },
   { id: "domain", name: "Domain expiry", emoji: "📅", desc: "Warns before your domain expires", values: { type: "domain", target: "", keyword: "30", intervalSec: 86400, name: "Domain" } },
   { id: "flow", name: "API flow", emoji: "🔀", desc: "Login → call → assert (multi-step)", values: { type: "flow", name: "User journey", body: "" } },
+  { id: "mc-players", name: "Minecraft players", emoji: "🧱", desc: "Player count and version", values: { type: "minecraft", target: "", port: 25565, name: "Minecraft server" } },
+  { id: "source", name: "Source players", emoji: "🕹️", desc: "Player count and map (GMod, CS)", values: { type: "source", target: "", port: 27015, name: "Game server" } },
+  { id: "smtp", name: "SMTP", emoji: "✉️", desc: "Mail server greeting", values: { type: "smtp", target: "", port: 25, name: "SMTP" } },
   { id: "cron", name: "Cron / Heartbeat", emoji: "💓", desc: "Your script pings us", values: { type: "push", name: "Nightly job", intervalSec: 3600 } },
 ];
 

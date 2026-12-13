@@ -37,7 +37,7 @@ export function Badge({ status, children }: { status: string; children?: React.R
   );
 }
 export const PageTitle = ({ title, children }: { title: string; children?: React.ReactNode }) => (
-  <div className="mb-6 flex items-center justify-between gap-4"><h1 className="text-xl font-semibold tracking-tight text-fg">{title}</h1><div className="flex gap-2">{children}</div></div>
+  <div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h1 className="text-xl font-semibold tracking-tight text-fg">{title}</h1><div className="flex flex-wrap gap-2">{children}</div></div>
 );
 export function EmptyState({ icon, title, children }: { icon: string; title: string; children?: React.ReactNode }) {
   return (<div className="flex flex-col items-center gap-2 px-6 py-14 text-center"><div className="text-4xl">{icon}</div><div className="font-medium text-fg">{title}</div><div className="max-w-sm text-sm text-mute">{children}</div></div>);

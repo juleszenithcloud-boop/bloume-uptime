@@ -30,6 +30,7 @@ export const monitors = sqliteTable("monitors", {
   failThreshold: integer("fail_threshold").notNull().default(1), failCount: integer("fail_count").notNull().default(0), slowMs: integer("slow_ms").notNull().default(0),
   insecure: integer("insecure", { mode: "boolean" }).notNull().default(false), badKeyword: text("bad_keyword").notNull().default(""),
   basicAuth: text("basic_auth").notNull().default(""), followRedirects: integer("follow_redirects", { mode: "boolean" }).notNull().default(true),
+  parentId: text("parent_id").notNull().default(""), watchCert: integer("watch_cert", { mode: "boolean" }).notNull().default(false), watchContent: integer("watch_content", { mode: "boolean" }).notNull().default(false), secHeaders: integer("sec_headers", { mode: "boolean" }).notNull().default(false), certPrint: text("cert_print").notNull().default(""), contentHash: text("content_hash").notNull().default(""), lastInfo: text("last_info").notNull().default(""),
   createdAt: integer("created_at").notNull().$defaultFn(now),
 });
 export const checks = sqliteTable("checks", {

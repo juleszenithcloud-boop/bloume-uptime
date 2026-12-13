@@ -24,9 +24,23 @@ export const PATCH = withAuth<P>(async (req: NextRequest, { params }) => {
   let v;
   try { v = parseMonitorInput(await body(req), true); } catch (e) { return err((e as Error).message); }
   if (!Object.keys(v).length) return err("Nothing to update");
+  if (v.parentId && !(await validParent(id, String(v.parentId)))) return err("A monitor cannot depend on itself");
+  const [before] = await db.select({ target: monitors.target }).from(monitors).where(eq(monitors.id, id));
+  // a new address has its own certificate and content
+  if (before && v.target !== undefined && v.target !== before.target) Object.assign(v, { certPrint: "", contentHash: "", lastInfo: "" });
   const [m] = await db.update(monitors).set(v).where(eq(monitors.id, id)).returning();
   return m ? json(m) : err("Not found", 404);
 });
+/** The parent must exist and its own chain must not lead back to the monitor. */
+async function validParent(id: string, parent: string) {
+  for (let cur = parent, i = 0; cur && i < 20; i++) {
+    if (cur === id) return false;
+    const [p] = await db.select({ parentId: monitors.parentId }).from(monitors).where(eq(monitors.id, cur));
+    if (!p) return i > 0;
+    cur = p.parentId;
+  }
+  return true;
+}
 export const DELETE = withAuth<P>(async (_r, { params }) => {
   const { id } = await params;
   await db.delete(monitors).where(eq(monitors.id, id));

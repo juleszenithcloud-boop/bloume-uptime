@@ -4,7 +4,7 @@ import { db, channels } from "@/db";
 import { json, err, body, withAuth } from "@/lib/api";
 export const dynamic = "force-dynamic";
 const TYPES = ["discord", "slack", "webhook", "email", "telegram", "ntfy", "sms", "call", "pagerduty", "opsgenie", "github", "jira", "linear", "teams", "mattermost", "googlechat", "gotify", "pushover", "matrix"];
-const EVENTS = ["down", "up", "ssl", "slow"];
+const EVENTS = ["down", "up", "ssl", "slow", "change"];
 export const GET = withAuth(async () => json(await db.select().from(channels).orderBy(desc(channels.createdAt))), { admin: true });
 export const POST = withAuth(async (req: NextRequest) => {
   const b = await body<{ name?: string; type?: string; config?: Record<string, string>; events?: string[] }>(req);

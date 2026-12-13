@@ -31,6 +31,7 @@ export const monitors = pgTable("monitors", {
   failThreshold: bigint("fail_threshold", { mode: "number" }).notNull().default(1), failCount: bigint("fail_count", { mode: "number" }).notNull().default(0), slowMs: bigint("slow_ms", { mode: "number" }).notNull().default(0),
   insecure: boolean("insecure").notNull().default(false), badKeyword: text("bad_keyword").notNull().default(""),
   basicAuth: text("basic_auth").notNull().default(""), followRedirects: boolean("follow_redirects").notNull().default(true),
+  parentId: text("parent_id").notNull().default(""), watchCert: boolean("watch_cert").notNull().default(false), watchContent: boolean("watch_content").notNull().default(false), secHeaders: boolean("sec_headers").notNull().default(false), certPrint: text("cert_print").notNull().default(""), contentHash: text("content_hash").notNull().default(""), lastInfo: text("last_info").notNull().default(""),
   createdAt: bigint("created_at", { mode: "number" }).notNull().$defaultFn(now),
 });
 export const checks = pgTable("checks", {

@@ -13,7 +13,7 @@ import { useT } from "@/components/lang";
 import { useReadOnly } from "@/components/role";
 import { downloadCsv, downtimeMin, since } from "@/lib/list-tools";
 
-type Detail = { monitor: MonitorDTO & { id: string; status: string; paused: boolean; pushToken: string; maintenanceUntil: number | null; lastError: string | null; lastLatency: number | null; sslExpiresAt: number | null; lastCheckAt: number | null; statusChangedAt: number | null };
+type Detail = { monitor: MonitorDTO & { id: string; status: string; paused: boolean; pushToken: string; maintenanceUntil: number | null; lastInfo: string; lastError: string | null; lastLatency: number | null; sslExpiresAt: number | null; lastCheckAt: number | null; statusChangedAt: number | null };
   series: { ts: number; latency: number | null; up: boolean }[]; errors: { id: number; ts: number; code: number | null; error: string | null }[]; uptime: Record<string, number | null>;
   events: { id: number; ts: number; status: string; message: string | null; analysis: string | null }[];
   stats: { avg: number; min: number; max: number; p95: number; checks: number } | null; bars: { day: string; total: number; up: number; level: string }[] };
@@ -54,6 +54,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
       {editing && <Modal title={t("Edit monitor")} onClose={() => setEditing(false)}><MonitorForm initial={m} onCancel={() => setEditing(false)} onDone={() => { setEditing(false); toast(t("Monitor updated")); reload(); }} /></Modal>}
       <p className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-mute">
         {m.statusChangedAt && <span>{t("In this state for")} {since(Date.now() - m.statusChangedAt)}</span>}
+        {m.lastInfo && <span className="text-fg">{m.lastInfo.replace(/^Missing security headers/, t("Missing security headers")).replace(/^All common security headers are present$/, t("All common security headers are present"))}</span>}
         {m.lastCheckAt && <span>{t("Last check")} {since(Date.now() - m.lastCheckAt)}</span>}
         <span>{t("every")} {m.intervalSec}s</span>
         {m.type !== "push" && <span>{t("Timeout (ms)")} : {m.timeoutMs}</span>}

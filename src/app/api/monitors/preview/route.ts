@@ -11,5 +11,5 @@ export const POST = withAuth(async (req: NextRequest) => {
   try { v = parseMonitorInput(await body(req)); } catch (e) { return err((e as Error).message); }
   if (v.type === "push") return err("A heartbeat cannot be tested in advance");
   const r = await runCheck({ ...DEFAULTS, ...v } as unknown as CheckInput);
-  return json({ up: r.up, latency: r.latency, error: r.error });
+  return json({ up: r.up, latency: r.latency, error: r.error, info: r.info });
 }, { admin: true });

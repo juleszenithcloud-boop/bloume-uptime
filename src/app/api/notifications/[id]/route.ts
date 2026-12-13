@@ -7,7 +7,7 @@ export const PATCH = withAuth<{ id: string }>(async (req: NextRequest, { params 
   const b = await body<{ enabled?: boolean; events?: string[]; options?: unknown }>(req);
   const set: Partial<typeof channels.$inferInsert> = {};
   if (typeof b.enabled === "boolean") set.enabled = b.enabled;
-  if (Array.isArray(b.events)) set.events = b.events.filter((e) => ["down", "up", "ssl", "slow"].includes(e)).join(",");
+  if (Array.isArray(b.events)) set.events = b.events.filter((e) => ["down", "up", "ssl", "slow", "change"].includes(e)).join(",");
   if (b.options !== undefined) set.options = JSON.stringify(normalizeChannelOptions(b.options));
   if (!Object.keys(set).length) return err("Nothing to change");
   await db.update(channels).set(set).where(eq(channels.id, (await params).id));

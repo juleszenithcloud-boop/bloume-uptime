@@ -3,7 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { parseMonitorInput } from "./monitor-input";
 import { savePage } from "./pages";
 
-export const VERSION = "1.11.0";
+export const VERSION = "1.12.0";
 
 export async function exportAll() {
   const ms = await db.select().from(monitors);
@@ -21,7 +21,7 @@ export async function exportAll() {
   return {
     version: VERSION, exportedAt: new Date().toISOString(),
     monitors: ms.map((m) => ({ ref: m.id, name: m.name, type: m.type, target: m.target, port: m.port, method: m.method, headers: m.headers, body: m.body,
-      expectedStatus: m.expectedStatus, keyword: m.keyword, intervalSec: m.intervalSec, timeoutMs: m.timeoutMs, retries: m.retries, paused: m.paused })),
+      expectedStatus: m.expectedStatus, keyword: m.keyword, intervalSec: m.intervalSec, timeoutMs: m.timeoutMs, retries: m.retries, paused: m.paused, watchCert: m.watchCert, watchContent: m.watchContent, secHeaders: m.secHeaders })),
     statusPages: out,
   };
 }
@@ -39,7 +39,9 @@ export function kumaToMonitors(list: Kuma[]) {
     if (kind === "http" || kind === "keyword" || kind === "json-query") {
       Object.assign(base, { type: "http", target: String(k.url ?? ""), method: ["GET", "HEAD", "POST"].includes(String(k.method)) ? String(k.method) : "GET", keyword: kind === "keyword" ? String(k.keyword ?? "") : "",
         expectedStatus: Array.isArray(k.accepted_statuscodes) ? (k.accepted_statuscodes as string[]).join(",") : "200-299", insecure: !!k.ignoreTls, followRedirects: Number(k.maxredirects ?? 10) > 0 });
-    } else if (kind === "port") Object.assign(base, { type: "tcp", target: String(k.hostname ?? ""), port: Number(k.port) || 80 });
+    } else if (kind === "smtp" && k.hostname) Object.assign(base, { type: "smtp", target: String(k.hostname ?? ""), port: Number(k.port) || 25 });
+    else if (kind === "docker" && k.docker_container) Object.assign(base, { type: "docker", target: String(k.docker_container ?? "") });
+    else if (kind === "port") Object.assign(base, { type: "tcp", target: String(k.hostname ?? ""), port: Number(k.port) || 80 });
     else if (kind === "ping") Object.assign(base, { type: "ping", target: String(k.hostname ?? "") });
     else if (kind === "push") Object.assign(base, { type: "push" });
     else if (kind === "dns") Object.assign(base, { type: "dns", target: String(k.hostname ?? ""), method: String(k.dns_resolve_type ?? "A"), keyword: "" });

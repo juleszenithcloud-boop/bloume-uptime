@@ -16,7 +16,7 @@ import { HUB, quorum, saveLocation } from "./probes";
 import fs from "node:fs";
 import path from "node:path";
 import { slaPdf } from "./pdf";
-import { ackUrl, getPolicy, openAlert, processEscalations, resolveAlerts } from "./escalation";
+import { ackUrl, getPolicy, hasOpenAlert, openAlert, processEscalations, resolveAlerts } from "./escalation";
 import { dayKey, fmtDuration } from "./utils";
 import { allWindows, announceMaintenances, inMaintenance } from "./maintenance";
 
@@ -38,6 +38,10 @@ export async function recordResult(m: Monitor, r: CheckResult, now = Date.now(),
   let failCount = 0;
   if (r.up) status = partial || (m.slowMs > 0 && r.latency != null && r.latency > m.slowMs) ? "degraded" : "up";
   else { failCount = m.failCount + 1; status = wasUp && failCount < m.failThreshold ? prev : "down"; }
+  // certificate and content changes, against what was last seen
+  const changes: string[] = [];
+  if (m.watchCert && r.certPrint && m.certPrint && r.certPrint !== m.certPrint) changes.push("The TLS certificate changed.");
+  if (m.watchContent && r.contentHash && m.contentHash && r.contentHash !== m.contentHash) changes.push("The page content changed.");
   await transact(async (db) => {
     if (!opts.fromQuorum) {
       await db.insert(checks).values({ monitorId: m.id, ts: now, up: r.up, latency: r.latency, code: r.code ?? null, error: r.error ?? null });
@@ -46,15 +50,21 @@ export async function recordResult(m: Monitor, r: CheckResult, now = Date.now(),
         .onConflictDoUpdate({ target: [dailyStats.monitorId, dailyStats.day], set: { total: sql`${dailyStats.total} + 1`, up: sql`${dailyStats.up} + ${upN}`, latSum: sql`${dailyStats.latSum} + ${lat}` } });
     }
     await db.update(monitors).set({
-      status, failCount, lastCheckAt: now, lastLatency: r.latency, lastError: r.error ?? null,
+      status, failCount, lastCheckAt: now, certPrint: r.certPrint ?? m.certPrint, contentHash: r.contentHash ?? m.contentHash, lastInfo: r.info ?? (opts.fromQuorum ? m.lastInfo : ""), lastLatency: r.latency, lastError: r.error ?? null,
       sslExpiresAt: r.sslExpiresAt ?? m.sslExpiresAt, statusChangedAt: prev !== status ? now : m.statusChangedAt,
     }).where(eq(monitors.id, m.id));
   });
   if (prev !== status) await handleTransition(m, r, status, now);
   publishCheck({ monitorId: m.id, status, latency: r.latency, ts: now });
+  for (const message of changes) {
+    await db.insert(events).values({ monitorId: m.id, ts: now, status, message });
+    void notifyAll({ kind: "change", monitorId: m.id, monitor: m.name, target: m.target, message, at: now });
+  }
   const goesDown = status === "down" && prev !== "down", recovers = status !== "down" && prev === "down";
-  const alert = goesDown ? await openAlert(m.id, now) : null;
-  if ((goesDown || recovers) && prev !== "pending") {
+  // nothing to say about a service whose dependency is already down, nor about its return if we kept quiet
+  const muted = (goesDown && (await parentDown(m))) || (recovers && !!m.parentId && !(await hasOpenAlert(m.id)));
+  const alert = goesDown && !muted ? await openAlert(m.id, now) : null;
+  if ((goesDown || recovers) && prev !== "pending" && !muted) {
     g.__buEngine?.reminders.delete(m.id);
     if (recovers) await resolveAlerts(m.id, now);
     const base = { kind: (recovers ? "up" : "down") as "up" | "down", monitor: m.name, target: m.type === "push" ? "heartbeat" : m.target, message: recovers ? "Monitor is back up." : (r.error ?? "Check failed") + (alert && getPolicy().length ? `\nAcknowledge: ${ackUrl(alert.token)}` : ""), at: now, monitorId: m.id };
@@ -79,6 +89,12 @@ export async function recordResult(m: Monitor, r: CheckResult, now = Date.now(),
     eng.sslAlert.set(m.id, now);
     void notifyAll({ kind: "ssl", monitorId: m.id, monitor: m.name, target: m.target, message: `Certificate expires in ${Math.max(0, Math.floor(days))} day(s).`, at: now });
   }
+}
+
+export async function parentDown(m: Pick<Monitor, "parentId">) {
+  if (!m.parentId) return false;
+  const [p] = await db.select({ status: monitors.status, paused: monitors.paused }).from(monitors).where(eq(monitors.id, m.parentId));
+  return !!p && !p.paused && p.status === "down";
 }
 
 /** Log the status change and (optionally) open/resolve an automatic incident. */
@@ -127,7 +143,7 @@ async function tick() {
     const due = !m.lastCheckAt || now - m.lastCheckAt >= m.intervalSec * 1000;
     if (repeat > 0 && m.status === "down") {
       const last = eng.reminders.get(m.id) ?? m.statusChangedAt ?? now;
-      if (now - last >= repeat) {
+      if (now - last >= repeat && !all.some((p) => p.id === m.parentId && p.status === "down")) {
         eng.reminders.set(m.id, now);
         void notifyAll({ kind: "down", monitor: m.name, target: m.type === "push" ? "heartbeat" : m.target, message: `Still down for ${fmtDuration(now - (m.statusChangedAt ?? now))}. ${m.lastError ?? ""}`.trim(), at: now, monitorId: m.id });
       } else if (!eng.reminders.has(m.id)) eng.reminders.set(m.id, last);

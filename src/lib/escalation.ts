@@ -25,6 +25,9 @@ export async function openAlert(monitorId: string, now = Date.now()) {
   if (cur) return cur;
   return (await db.insert(alerts).values({ monitorId, startedAt: now, token: crypto.randomBytes(16).toString("hex") }).returning())[0];
 }
+export async function hasOpenAlert(monitorId: string) {
+  return (await db.select({ id: alerts.id }).from(alerts).where(and(eq(alerts.monitorId, monitorId), isNull(alerts.resolvedAt)))).length > 0;
+}
 export async function resolveAlerts(monitorId: string, now = Date.now()) {
   await db.update(alerts).set({ resolvedAt: now }).where(and(eq(alerts.monitorId, monitorId), isNull(alerts.resolvedAt)));
 }

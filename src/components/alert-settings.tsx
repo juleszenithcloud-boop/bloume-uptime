@@ -7,7 +7,7 @@ import { useT } from "./lang";
 import { normalizeChannelOptions, type ChannelOptions, type OnCall } from "@/lib/alert-rules";
 
 export type Channel = { id: string; name: string; type: string; enabled: boolean; events: string; options: string };
-export const EVENT_LABELS: [string, string][] = [["down", "Down"], ["up", "Recovery"], ["ssl", "SSL expiry"], ["slow", "Slow response"]];
+export const EVENT_LABELS: [string, string][] = [["down", "Down"], ["up", "Recovery"], ["ssl", "SSL expiry"], ["slow", "Slow response"], ["change", "Certificate or content change"]];
 
 /** Which alerts one channel receives, and how they are worded. */
 export function ChannelRules({ channel, onClose, onSaved }: { channel: Channel; onClose: () => void; onSaved: () => void }) {

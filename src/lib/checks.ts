@@ -1,4 +1,6 @@
 import net from "node:net";
+import crypto from "node:crypto";
+import { PROTOCOL_CHECKS } from "./checks-protocols";
 import tls from "node:tls";
 import { spawn } from "node:child_process";
 import dns from "node:dns/promises";
@@ -10,9 +12,9 @@ const insecureAgent = new Agent({ connect: { rejectUnauthorized: false } });
 export type CheckInput = {
   type: string; target: string; port: number | null; method: string; headers: string; body: string;
   expectedStatus: string; keyword: string; timeoutMs: number;
-  badKeyword?: string; jsonPath?: string; jsonExpected?: string; basicAuth?: string; insecure?: boolean; followRedirects?: boolean;
+  watchContent?: boolean; secHeaders?: boolean; badKeyword?: string; jsonPath?: string; jsonExpected?: string; basicAuth?: string; insecure?: boolean; followRedirects?: boolean;
 };
-export type CheckResult = { up: boolean; latency: number | null; code?: number; error?: string; sslExpiresAt?: number };
+export type CheckResult = { up: boolean; latency: number | null; code?: number; error?: string; sslExpiresAt?: number; info?: string; certPrint?: string; contentHash?: string };
 
 export function tcpCheck(host: string, port: number, timeoutMs: number): Promise<CheckResult> {
   return new Promise((resolve) => {
@@ -26,16 +28,28 @@ export function tcpCheck(host: string, port: number, timeoutMs: number): Promise
   });
 }
 
-export function sslExpiry(host: string, port: number, timeoutMs: number): Promise<number | undefined> {
+export function sslInfo(host: string, port: number, timeoutMs: number): Promise<{ expires?: number; print?: string }> {
   return new Promise((resolve) => {
     const s = tls.connect({ host, port, servername: host, rejectUnauthorized: false, timeout: timeoutMs }, () => {
       const c = s.getPeerCertificate();
       s.end();
-      resolve(c?.valid_to ? new Date(c.valid_to).getTime() : undefined);
+      resolve({ expires: c?.valid_to ? new Date(c.valid_to).getTime() : undefined, print: c?.fingerprint256 });
     });
-    s.once("error", () => resolve(undefined));
-    s.once("timeout", () => { s.destroy(); resolve(undefined); });
+    s.once("error", () => resolve({}));
+    s.once("timeout", () => { s.destroy(); resolve({}); });
   });
+}
+
+/** Common security headers the response lacks. */
+export function missingHeaders(h: Headers, https: boolean): string {
+  const missing = [
+    https && !h.get("strict-transport-security") && "Strict-Transport-Security",
+    !h.get("content-security-policy") && "Content-Security-Policy",
+    h.get("x-content-type-options") !== "nosniff" && "X-Content-Type-Options",
+    !h.get("x-frame-options") && !h.get("content-security-policy")?.includes("frame-ancestors") && "X-Frame-Options",
+    !h.get("referrer-policy") && "Referrer-Policy",
+  ].filter(Boolean);
+  return missing.length ? `Missing security headers: ${missing.join(", ")}` : "All common security headers are present";
 }
 
 export async function httpCheck(i: CheckInput): Promise<CheckResult> {
@@ -56,7 +70,7 @@ export async function httpCheck(i: CheckInput): Promise<CheckResult> {
       ...(i.insecure ? { dispatcher: insecureAgent } : {}),
     } as RequestInit);
     let text = "";
-    if ((i.keyword || i.badKeyword || i.jsonPath) && method !== "HEAD") text = await r.text(); else await r.body?.cancel();
+    if ((i.keyword || i.badKeyword || i.jsonPath || i.watchContent) && method !== "HEAD") text = await r.text(); else await r.body?.cancel();
     const latency = Date.now() - start;
     if (!matchStatus(r.status, i.expectedStatus)) {
       res = { up: false, latency, code: r.status, error: `Unexpected status ${r.status} (expected ${i.expectedStatus})` };
@@ -67,13 +81,18 @@ export async function httpCheck(i: CheckInput): Promise<CheckResult> {
     } else if (i.keyword && !text.includes(i.keyword)) {
       res = { up: false, latency, code: r.status, error: `Keyword "${i.keyword}" not found` };
     } else res = { up: true, latency, code: r.status };
+    // only a good answer is compared, so that an error page is not reported as a content change
+    if (res.up && i.watchContent && method !== "HEAD") res.contentHash = crypto.createHash("sha256").update(text).digest("hex");
+    if (i.secHeaders) res.info = missingHeaders(r.headers, url.protocol === "https:");
   } catch (e) {
     const aborted = e instanceof Error && e.name === "AbortError";
     const cause = e instanceof Error && (e.cause as Error | undefined)?.message;
     res = { up: false, latency: null, error: aborted ? `Timeout after ${i.timeoutMs}ms` : cause || (e as Error).message };
   } finally { clearTimeout(timer); }
   if (url.protocol === "https:") {
-    res.sslExpiresAt = await sslExpiry(url.hostname, Number(url.port) || 443, Math.min(i.timeoutMs, 5000));
+    const cert = await sslInfo(url.hostname, Number(url.port) || 443, Math.min(i.timeoutMs, 5000));
+    res.sslExpiresAt = cert.expires;
+    res.certPrint = cert.print;
   }
   return res;
 }
@@ -210,6 +229,6 @@ export async function runCheck(i: CheckInput): Promise<CheckResult> {
     case "domain": return domainCheck(i.target, i.keyword, i.timeoutMs);
     case "dns": return dnsCheck(i.target, i.method, i.keyword, i.timeoutMs);
     case "ping": return pingCheck(i.target, i.timeoutMs, i.port);
-    default: return { up: false, latency: null, error: `Unsupported type ${i.type}` };
+    default: return PROTOCOL_CHECKS[i.type]?.(i) ?? { up: false, latency: null, error: `Unsupported type ${i.type}` };
   }
 }

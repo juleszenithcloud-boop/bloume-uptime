@@ -9,11 +9,11 @@ import { jira, linear } from "./trackers";
 import { hmacSign } from "./utils";
 
 export type NotifyEvent = {
-  kind: "down" | "up" | "ssl" | "slow" | "test" | "digest";
+  kind: "down" | "up" | "ssl" | "slow" | "change" | "test" | "digest";
   monitor: string; target?: string; message: string; at: number; url?: string; monitorId?: string; channelId?: string;
 };
-const COLORS = { down: 0xf31260, up: 0x3ecf8e, ssl: 0xf5a524, slow: 0xf5a524, test: 0x7c83ff, digest: 0x7c83ff };
-const TITLES = { down: "🔴 Monitor DOWN", up: "🟢 Monitor recovered", ssl: "🟠 SSL certificate expiring", slow: "🐢 Slow response", test: "🧪 Test notification", digest: "📊 Weekly uptime digest" };
+const COLORS = { down: 0xf31260, up: 0x3ecf8e, ssl: 0xf5a524, slow: 0xf5a524, change: 0x7c83ff, test: 0x7c83ff, digest: 0x7c83ff };
+const TITLES = { down: "🔴 Monitor DOWN", up: "🟢 Monitor recovered", ssl: "🟠 SSL certificate expiring", slow: "🐢 Slow response", change: "🔁 Change detected", test: "🧪 Test notification", digest: "📊 Weekly uptime digest" };
 
 async function post(url: string, body: unknown, headers: Record<string, string> = {}) {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
@@ -22,7 +22,7 @@ async function post(url: string, body: unknown, headers: Record<string, string> 
 
 export async function sendToChannel(type: string, cfg: Record<string, string>, ev: NotifyEvent) {
   // a slowness alert would open a ticket that nothing ever closes
-  if (ev.kind === "slow" && TRACKERS.includes(type)) return;
+  if ((ev.kind === "slow" || ev.kind === "change") && TRACKERS.includes(type)) return;
   const title = `${TITLES[ev.kind]}: ${ev.monitor}`;
   switch (type) {
     case "discord":
@@ -126,7 +126,7 @@ const retryDelays = () => (process.env.NOTIFY_RETRY_MS ?? "2000,10000").split(",
 
 /** Send to one channel, retrying failures, and keep a trace in the delivery history. Never throws. */
 export async function deliver(c: Channel, ev: NotifyEvent): Promise<boolean> {
-  if (ev.kind === "slow" && TRACKERS.includes(c.type)) return true;
+  if ((ev.kind === "slow" || ev.kind === "change") && TRACKERS.includes(c.type)) return true;
   // a ticket may already exist when the call fails, so trackers are not retried (except the deduplicated ones)
   const delays = ["github", "jira", "linear"].includes(c.type) ? [] : retryDelays();
   const opts = normalizeChannelOptions(c.options);

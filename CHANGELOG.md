@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0
+
+- New monitor types: SMTP, IMAP, UDP, WebSocket, gRPC health, PostgreSQL query, Redis, Minecraft and Source player counts, Docker container (mount the Docker socket, or set DOCKER_SOCKET).
+- Monitor dependencies, certificate and content change alerts, security header check.
+- Uptime Kuma import now converts SMTP and Docker monitors.
+
 ## 1.11.0
 
 - New channels: Microsoft Teams, Mattermost, Google Chat, Gotify, Pushover, Matrix; optional access token for ntfy.

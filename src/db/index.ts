@@ -74,6 +74,8 @@ function initSqlite(): State {
   addCol("status_pages", "options", "TEXT NOT NULL DEFAULT '{}'");
   addCol("subscribers", "monitor_ids", "TEXT NOT NULL DEFAULT '[]'");
   addCol("notification_channels", "options", "TEXT NOT NULL DEFAULT '{}'");
+  for (const col of ["parent_id", "cert_print", "content_hash", "last_info"]) addCol("monitors", col, "TEXT NOT NULL DEFAULT ''");
+  for (const col of ["watch_cert", "watch_content", "sec_headers"]) addCol("monitors", col, "INTEGER NOT NULL DEFAULT 0");
   addCol("sessions", "ua", "TEXT NOT NULL DEFAULT ''");
   return { kind: "sqlite", sqlite, db: drizzleSqlite(sqlite, { schema: sqliteSchema }), ready: Promise.resolve() };
 }
