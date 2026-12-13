@@ -1,7 +1,7 @@
 "use client";
 import { use, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pause, Play, Trash2, Zap, Pencil } from "lucide-react";
+import { Pause, Play, Trash2, Zap, Pencil, ExternalLink, Download } from "lucide-react";
 import { Badge, Select, Button, Card, PageTitle } from "@/components/ui";
 import { api, useApi } from "@/components/client-api";
 import { LatencyChart } from "@/components/latency-chart";
@@ -11,8 +11,9 @@ import { Modal, toast } from "@/components/overlay";
 import { MonitorForm, type MonitorDTO } from "@/components/monitor-form";
 import { useT } from "@/components/lang";
 import { useReadOnly } from "@/components/role";
+import { downloadCsv, downtimeMin, since } from "@/lib/list-tools";
 
-type Detail = { monitor: MonitorDTO & { id: string; status: string; paused: boolean; pushToken: string; maintenanceUntil: number | null; lastError: string | null; lastLatency: number | null; sslExpiresAt: number | null };
+type Detail = { monitor: MonitorDTO & { id: string; status: string; paused: boolean; pushToken: string; maintenanceUntil: number | null; lastError: string | null; lastLatency: number | null; sslExpiresAt: number | null; lastCheckAt: number | null; statusChangedAt: number | null };
   series: { ts: number; latency: number | null; up: boolean }[]; errors: { id: number; ts: number; code: number | null; error: string | null }[]; uptime: Record<string, number | null>;
   events: { id: number; ts: number; status: string; message: string | null; analysis: string | null }[];
   stats: { avg: number; min: number; max: number; p95: number; checks: number } | null; bars: { day: string; total: number; up: number; level: string }[] };
@@ -41,6 +42,8 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
         {!readOnly && <Select className="w-auto" value="" onChange={async (e) => { const h = Number(e.target.value); if (e.target.value === "") return; await api(`/api/monitors/${id}`, "PATCH", { maintenanceUntil: h ? Date.now() + h * 3600000 : null }); toast(h ? t("Maintenance for {n}h", { n: h }) : t("Maintenance ended")); reload(); }}>
           <option value="">{t("🛠 Maintenance…")}</option><option value="1">{t("1 hour")}</option><option value="4">{t("4 hours")}</option><option value="24">{t("24 hours")}</option><option value="0">{t("End now")}</option></Select>}
         <Button variant="ghost" title={t("Duplicate")} onClick={async () => { const { id: _i, ...rest } = m as unknown as Record<string, unknown>; void _i; const r = await api<{ id: string }>("/api/monitors", "POST", { ...rest, name: m.name + " (copy)" }); toast(t("Monitor duplicated")); router.push(`/dashboard/monitors/${r.id}`); }}><Copy className="h-4 w-4" /></Button>
+        {m.type === "http" && /^https?:\/\//i.test(m.target) && <a href={m.target} target="_blank" rel="noreferrer"><Button variant="ghost" title={t("Open the address")}><ExternalLink className="h-4 w-4" /></Button></a>}
+        <Button variant="ghost" title={t("Export the checks (CSV)")} onClick={() => downloadCsv(`${m.name}-${range}.csv`, [["time", "up", "latency_ms"], ...d.series.map((s) => [new Date(s.ts).toISOString(), s.up ? "yes" : "no", s.latency])])}><Download className="h-4 w-4" /></Button>
         <Button variant="ghost" onClick={() => setEditing(!editing)}><Pencil className="h-4 w-4" />{t("Edit")}</Button>
         <Button variant="danger" onClick={async () => { if (confirm(t("Delete this monitor?"))) { await api(`/api/monitors/${id}`, "DELETE"); router.push("/dashboard/monitors"); } }}><Trash2 className="h-4 w-4" /></Button>
       </PageTitle>
@@ -48,9 +51,15 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
       {why && <p className="mb-4 whitespace-pre-line rounded-lg border border-accent/30 bg-accent/10 px-4 py-3 text-sm text-fg">🤖 {why}</p>}
       {msg && <p className="mb-4 text-sm text-mute">{msg}</p>}
       {editing && <Modal title={t("Edit monitor")} onClose={() => setEditing(false)}><MonitorForm initial={m} onCancel={() => setEditing(false)} onDone={() => { setEditing(false); toast(t("Monitor updated")); reload(); }} /></Modal>}
+      <p className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-mute">
+        {m.statusChangedAt && <span>{t("In this state for")} {since(Date.now() - m.statusChangedAt)}</span>}
+        {m.lastCheckAt && <span>{t("Last check")} {since(Date.now() - m.lastCheckAt)}</span>}
+        <span>{t("every")} {m.intervalSec}s</span>
+        {m.type !== "push" && <span>{t("Timeout (ms)")} : {m.timeoutMs}</span>}
+      </p>
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Card className="p-4"><div className="text-xs text-mute">{t("Status")}</div><div className="mt-2"><Badge status={m.paused ? "paused" : m.status} /></div></Card>
-        {(["24h", "7d", "30d", "90d"] as const).map((k) => (<Card key={k} className="p-4"><div className="text-xs text-mute">{t("Uptime")} {t(k)}</div><div className="mt-1 text-xl font-semibold tabular-nums text-fg">{d.uptime[k] != null ? `${d.uptime[k]!.toFixed(2)}%` : "—"}</div></Card>))}
+        {(["24h", "7d", "30d", "90d"] as const).map((k) => (<Card key={k} className="p-4"><div className="text-xs text-mute">{t("Uptime")} {t(k)}</div><div className="mt-1 text-xl font-semibold tabular-nums text-fg">{d.uptime[k] != null ? `${d.uptime[k]!.toFixed(2)}%` : "—"}</div>{d.uptime[k] != null && d.uptime[k]! < 100 && <div className="text-[11px] text-mute">{t("{n} min down", { n: downtimeMin(d.uptime[k]!, k === "24h" ? 1 : parseInt(k)) })}</div>}</Card>))}
       </div>
       {m.type === "push" && <Card className="mb-6 p-4 text-sm"><div className="mb-2 flex items-center justify-between text-xs text-mute"><span>{t("Heartbeat — call this URL from your cron (GET or POST)")}</span>
         <button className="hover:text-fg" onClick={() => { navigator.clipboard.writeText(`curl -fsS ${window.location.origin}/api/push/${m.pushToken}`); toast(t("curl command copied")); }}>{t("Copy curl")}</button></div>
@@ -72,7 +81,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
       <Card>
         <h2 className="border-b border-line px-4 py-3 text-sm font-medium text-fg">{t("Recent errors")}</h2>
         {d.errors.length === 0 && <p className="p-4 text-sm text-mute">{t("No errors recorded.")}</p>}
-        {d.errors.map((e) => (<div key={e.id} className="flex gap-4 border-b border-line px-4 py-2 text-xs last:border-0"><span className="whitespace-nowrap text-mute">{new Date(e.ts).toLocaleString()}</span><span className="text-bad">{e.code ? `${e.code} · ` : ""}{e.error}</span></div>))}
+        {d.errors.map((e) => (<div key={e.id} className="flex gap-4 border-b border-line px-4 py-2 text-xs last:border-0"><span className="whitespace-nowrap text-mute">{new Date(e.ts).toLocaleString()}</span><span className="text-bad">{e.code ? `${e.code} · ` : ""}{e.error}</span><button className="ml-auto text-mute hover:text-fg" title={t("Copy")} aria-label={t("Copy")} onClick={() => { navigator.clipboard.writeText(e.error ?? ""); toast(t("Copied")); }}><Copy className="h-3 w-3" /></button></div>))}
       </Card>
     </>
   );

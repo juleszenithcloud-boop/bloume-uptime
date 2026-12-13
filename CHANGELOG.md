@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0
+- Monitor list: sorting, tag and status filters with counts, bulk test and tagging, CSV export, keyboard shortcuts, quick pause and copy.
+- Monitor form: test before saving. Monitor page: open the address, export checks, downtime minutes.
+
 ## 1.7.1
 - Missing French translations (navigation, monitor presets and detail page, TV mode, settings).
 - Patched PostCSS (bundled by Next) through an npm override; `npm audit` reports no vulnerabilities.

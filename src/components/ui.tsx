@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 
 const field = "w-full rounded-md border border-line bg-panel px-3 py-2 text-sm text-fg placeholder:text-mute/60 outline-none focus:border-accent focus:ring-1 focus:ring-accent/40";
-export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cn(field, p.className)} />;
+export const Input = (p: InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) => <input {...p} className={cn(field, p.className)} />;
 export const Textarea = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={cn(field, "font-mono", p.className)} />;
 export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={cn(field, p.className)} />;
 export const Label = ({ children, className }: { children: React.ReactNode; className?: string }) => (
