@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db, settings } from "@/db";
-export const DEFAULTS = { autoIncidents: "false", autoIncidentImpact: "major", repeatMinutes: "0", weeklyDigest: "false", lastDigest: "", geminiKey: "", geminiModel: "gemini-2.5-flash", aiEmails: "false", aiLanguage: "en", aiRootCause: "false", vapidPublic: "", vapidPrivate: "", escalation: "[]", oncall: "{}", groupSeconds: "0", brandName: "", brandLogoUrl: "", monthlyReport: "false", lastMonthly: "", tvToken: "", lastBackup: "", hubRegion: "Primary", hubLat: "", hubLon: "" } as const;
+export const DEFAULTS = { autoIncidents: "false", autoIncidentImpact: "major", repeatMinutes: "0", weeklyDigest: "false", lastDigest: "", geminiKey: "", geminiModel: "gemini-2.5-flash", aiEmails: "false", aiLanguage: "en", aiRootCause: "false", vapidPublic: "", vapidPrivate: "", escalation: "[]", oncall: "{}", groupSeconds: "0", slo: "{}", brandName: "", brandLogoUrl: "", monthlyReport: "false", lastMonthly: "", tvToken: "", lastBackup: "", hubRegion: "Primary", hubLat: "", hubLon: "" } as const;
 export type SettingKey = keyof typeof DEFAULTS;
 // Settings are read synchronously all over the app, so they live in an in-memory cache that is loaded at boot,
 // written through on change and (PostgreSQL / multi-instance) re-read periodically.
@@ -25,7 +25,7 @@ export function setSetting(key: SettingKey, value: string) {
 export const flushSettings = () => Promise.all([...writes]).then(() => undefined);
 /** Settings safe to send to the browser: the Gemini key itself is never returned. */
 export function allSettings() {
-  const out: Record<string, string | boolean> = Object.fromEntries((Object.keys(DEFAULTS) as SettingKey[]).filter((k) => !["geminiKey", "lastDigest", "vapidPrivate", "vapidPublic", "tvToken", "lastMonthly", "lastBackup", "escalation", "oncall", "groupSeconds"].includes(k)).map((k) => [k, getSetting(k)]));
+  const out: Record<string, string | boolean> = Object.fromEntries((Object.keys(DEFAULTS) as SettingKey[]).filter((k) => !["geminiKey", "lastDigest", "vapidPrivate", "vapidPublic", "tvToken", "lastMonthly", "lastBackup", "escalation", "oncall", "groupSeconds", "slo"].includes(k)).map((k) => [k, getSetting(k)]));
   out.geminiConfigured = getSetting("geminiKey") !== "";
   return out;
 }

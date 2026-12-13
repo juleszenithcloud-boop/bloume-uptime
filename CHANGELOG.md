@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0
+
+- Analytics page: availability objectives and error budget, MTTR and MTBF, least stable monitors, latency comparison and trend, failure heatmap, custom period, CSV export.
+
 ## 1.12.0
 
 - New monitor types: SMTP, IMAP, UDP, WebSocket, gRPC health, PostgreSQL query, Redis, Minecraft and Source player counts, Docker container (mount the Docker socket, or set DOCKER_SOCKET).

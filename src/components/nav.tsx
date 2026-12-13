@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Bell, Globe, Shield, Sparkles, Wrench, ExternalLink, FileText, Gauge, LogOut, Settings, Siren } from "lucide-react";
+import { Activity, BarChart3, Bell, Globe, Shield, Sparkles, Wrench, ExternalLink, FileText, Gauge, LogOut, Settings, Siren } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { LangSwitch, useT } from "./lang";
 import { useEffect, useState } from "react";
@@ -18,6 +18,7 @@ function ThemeSwitch() {
 const nav = [
   { href: "/dashboard", label: "Overview", I: Gauge, exact: true }, { href: "/dashboard/monitors", label: "Monitors", I: Activity },
   { href: "/dashboard/status-pages", label: "Status pages", I: FileText }, { href: "/dashboard/incidents", label: "Incidents", I: Siren },
+  { href: "/dashboard/analytics", label: "Analytics", I: BarChart3 },
   { href: "/dashboard/maintenance", label: "Maintenance", I: Wrench },
   { href: "/dashboard/notifications", label: "Notifications", I: Bell }, { href: "/dashboard/probes", label: "Probes", I: Globe }, { href: "/dashboard/ai", label: "AI assistant", I: Sparkles }, { href: "/dashboard/security", label: "Security", I: Shield }, { href: "/dashboard/settings", label: "Settings", I: Settings },
 ];
