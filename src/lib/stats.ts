@@ -1,4 +1,5 @@
 import { normalizeStyle } from "./page-style";
+import { normalizeOptions } from "./page-options";
 import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { db, checks, dailyStats, monitors, incidents, incidentUpdates, statusPages, statusGroups, statusGroupMonitors } from "@/db";
 import { dayKey, fillDays, pct } from "./utils";
@@ -48,6 +49,24 @@ export async function incidentsWithUpdates(since?: number) {
   return filtered.map((i) => ({ ...i, updates: ups.filter((u) => u.incidentId === i.id) }));
 }
 
+/** Incidents shown on a page. Only monitors that the page already shows are named. */
+export async function incidentsForPage(pageId: string, mons: { id: string; name: string }[], since?: number) {
+  const names = new Map(mons.map((m) => [m.id, m.name]));
+  return (await incidentsWithUpdates(since)).filter((i) => !i.pageId || i.pageId === pageId).map(({ monitorIds, ...i }) => ({
+    ...i, affected: [...new Set([...parseIds(monitorIds), ...(i.monitorId ? [i.monitorId] : [])])].map((x) => names.get(x)).filter((x): x is string => !!x),
+  }));
+}
+
+/** The page and the monitors it lists, for the history and incident pages. */
+export async function pageWithMonitors(slug: string) {
+  const [page] = await db.select().from(statusPages).where(eq(statusPages.slug, slug));
+  if (!page) return null;
+  const groups = await db.select().from(statusGroups).where(eq(statusGroups.pageId, page.id));
+  const links = groups.length ? await db.select().from(statusGroupMonitors).where(inArray(statusGroupMonitors.groupId, groups.map((g) => g.id))) : [];
+  const mons = links.length ? await db.select({ id: monitors.id, name: monitors.name }).from(monitors).where(inArray(monitors.id, links.map((l) => l.monitorId))) : [];
+  return { page, monitors: mons };
+}
+
 export type Overall = "operational" | "degraded" | "outage" | "maintenance";
 
 export async function getStatusPageData(slug: string) {
@@ -58,20 +77,18 @@ export async function getStatusPageData(slug: string) {
   const ids = [...new Set(links.map((l) => l.monitorId))];
   const mons = ids.length ? await db.select().from(monitors).where(inArray(monitors.id, ids)) : [];
   const windows = await allWindows();
+  const options = normalizeOptions(page.options);
   const bars = await dailyBars(ids, 90);
   const monData = new Map<string, unknown>();
   for (const m of mons) {
     const b = bars[m.id];
     const t = b.reduce((a, d) => a + d.total, 0);
-    const spark = await latencySeries(m.id, 24, 40);
-    monData.set(m.id, { id: m.id, name: m.name, status: m.paused ? "paused" : inMaintenance(m, windows) ? "maintenance" : m.status, uptime90: pct(b.reduce((a, d) => a + d.up, 0), t), bars: b, spark, regions: m.multi ? await regionsFor(m.id, m.intervalSec) : [] });
+    const spark = options.showLatency ? await latencySeries(m.id, 24, 40) : [];
+    const avg = options.showLatency && options.showAvgLatency ? (await latencyStats(m.id, 24))?.avg ?? null : null;
+    monData.set(m.id, { id: m.id, name: m.name, status: m.paused ? "paused" : inMaintenance(m, windows) ? "maintenance" : m.status, uptime90: options.showUptime ? pct(b.reduce((a, d) => a + d.up, 0), t) : null, bars: options.showBars ? b : [], spark, avgLatency: avg,
+      regions: m.multi ? (await regionsFor(m.id, m.intervalSec)).map((r) => (options.showLatency ? r : { ...r, latency: null })) : [] });
   }
-  const all = await incidentsWithUpdates(Date.now() - 14 * DAY);
-  // only name monitors that this page already shows
-  const names = new Map(mons.map((m) => [m.id, m.name]));
-  const mine = all.filter((i) => !i.pageId || i.pageId === page.id).map(({ monitorIds, ...i }) => ({
-    ...i, affected: [...new Set([...parseIds(monitorIds), ...(i.monitorId ? [i.monitorId] : [])])].map((x) => names.get(x)).filter((x): x is string => !!x),
-  }));
+  const mine = await incidentsForPage(page.id, mons, Date.now() - 14 * DAY);
   const active = mine.filter((i) => !i.resolvedAt);
   const inMaint = (m: (typeof mons)[number]) => inMaintenance(m, windows);
   const statuses = mons.filter((m) => !m.paused && !inMaint(m)).map((m) => m.status);
@@ -81,7 +98,7 @@ export async function getStatusPageData(slug: string) {
   if (active.some((i) => i.impact === "critical")) overall = "outage";
   if (overall === "operational" && (active.some((i) => i.impact === "maintenance") || mons.some(inMaint))) overall = "maintenance";
   return {
-    page: { slug: page.slug, title: page.title, description: page.description, logoUrl: page.logoUrl, footer: page.footer, customCss: page.customCss, style: normalizeStyle(page.style), theme: page.theme, layout: page.layout, accent: page.accent },
+    page: { options, slug: page.slug, title: page.title, description: page.description, logoUrl: page.logoUrl, footer: page.footer, customCss: page.customCss, style: normalizeStyle(page.style), theme: page.theme, layout: page.layout, accent: page.accent },
     overall,
     locations: (() => {
       const m = new Map<string, { name: string; lat: number; lon: number; up: boolean; latency: number | null }>();

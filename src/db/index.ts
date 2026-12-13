@@ -71,6 +71,8 @@ function initSqlite(): State {
   addCol("maintenances", "recurrence", "TEXT NOT NULL DEFAULT ''");
   addCol("maintenances", "announce_hours", "INTEGER NOT NULL DEFAULT 0");
   addCol("maintenances", "announced", "INTEGER");
+  addCol("status_pages", "options", "TEXT NOT NULL DEFAULT '{}'");
+  addCol("subscribers", "monitor_ids", "TEXT NOT NULL DEFAULT '[]'");
   addCol("sessions", "ua", "TEXT NOT NULL DEFAULT ''");
   return { kind: "sqlite", sqlite, db: drizzleSqlite(sqlite, { schema: sqliteSchema }), ready: Promise.resolve() };
 }

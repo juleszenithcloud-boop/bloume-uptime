@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Copy, ExternalLink, Plus, Trash2, Wand2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, ExternalLink, Files, Plus, Trash2, Wand2 } from "lucide-react";
 import { Button, Card, EmptyState, Input, Label, PageTitle, Select, Textarea } from "@/components/ui";
 import { api, useApi } from "@/components/client-api";
 import { Modal, toast } from "@/components/overlay";
@@ -9,10 +9,12 @@ import { STATUS_TEMPLATES, autoGroups, type StatusTemplate } from "@/lib/templat
 import { useT } from "@/components/lang";
 import { PagePreview } from "@/components/page-preview";
 import { DEFAULT_STYLE, normalizeStyle, type PageStyle } from "@/lib/page-style";
+import { DEFAULT_OPTIONS, normalizeOptions, type PageOptions } from "@/lib/page-options";
+import { ImageUpload, PageOptionsFields } from "@/components/page-options-fields";
 
 type P = { id: string; slug: string; title: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; domain: string; hasPassword?: boolean };
 type G = { name: string; monitorIds: string[] };
-type Form = { id?: string; title: string; slug: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; style?: PageStyle; domain: string; hasPassword?: boolean; accessPassword?: string; clearPassword?: boolean; groups: G[] };
+type Form = { id?: string; title: string; slug: string; description: string; logoUrl: string; isHome: boolean; theme: string; layout: string; accent: string; footer: string; customCss: string; style?: PageStyle; options?: PageOptions; domain: string; hasPassword?: boolean; accessPassword?: string; clearPassword?: boolean; groups: G[] };
 type Mon = { id: string; name: string; type: string };
 const move = <T,>(a: T[], i: number, d: number) => { const b = [...a]; const j = i + d; if (j < 0 || j >= b.length) return b; [b[i], b[j]] = [b[j], b[i]]; return b; };
 const THEMES = [["dark", "Dark"], ["midnight", "Midnight"], ["light", "Light"]], LAYOUTS = [["classic", "Classic"], ["compact", "Compact"], ["cards", "Cards"]];
@@ -24,8 +26,8 @@ export default function StatusPages() {
   const [step, setStep] = useState<null | "pick">(null);
   const [f, setF] = useState<Form | null>(null);
   const [err, setErr] = useState("");
-  const fromTemplate = (tp: StatusTemplate) => { setStep(null); setF({ title: "", slug: "", description: "", logoUrl: "", isHome: false, theme: tp.theme, layout: tp.layout, accent: tp.accent, footer: "", customCss: "", style: DEFAULT_STYLE, domain: "", groups: mons?.length ? autoGroups(tp, mons) : [{ name: Object.values(tp.groups)[0], monitorIds: [] }] }); };
-  const edit = async (id: string) => { const p = await api<Form>(`/api/status-pages/${id}`); setF({ ...p, style: normalizeStyle(p.style) }); };
+  const fromTemplate = (tp: StatusTemplate) => { setStep(null); setF({ title: "", slug: "", description: "", logoUrl: "", isHome: false, theme: tp.theme, layout: tp.layout, accent: tp.accent, footer: "", customCss: "", style: DEFAULT_STYLE, options: DEFAULT_OPTIONS, domain: "", groups: mons?.length ? autoGroups(tp, mons) : [{ name: Object.values(tp.groups)[0], monitorIds: [] }] }); };
+  const edit = async (id: string) => { const p = await api<Form>(`/api/status-pages/${id}`); setF({ ...p, style: normalizeStyle(p.style), options: normalizeOptions(p.options) }); };
   const save = async (e: React.FormEvent) => { e.preventDefault(); setErr(""); try { await (f!.id ? api(`/api/status-pages/${f!.id}`, "PUT", f) : api("/api/status-pages", "POST", f)); setF(null); toast(t("Status page saved")); reload(); } catch (x) { setErr((x as Error).message); } };
   const setG = (gi: number, g: G) => setF({ ...f!, groups: f!.groups.map((x, i) => (i === gi ? g : x)) });
   const url = (slug: string) => `${window.location.origin}/status/${slug}`;
@@ -42,7 +44,8 @@ export default function StatusPages() {
           <Label>{t("Title")}<Input required autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={t("Acme Status")} /></Label>
           <Label>{t("URL slug")}<Input value={f.slug} placeholder={t("auto from title")} onChange={(e) => setF({ ...f, slug: e.target.value })} /></Label>
           <Label>{t("Description")}<Input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Label>
-          <Label>{t("Logo URL")}<Input value={f.logoUrl} onChange={(e) => setF({ ...f, logoUrl: e.target.value })} placeholder="https://…/logo.png" /></Label>
+          <div><Label>{t("Logo URL")}<Input value={f.logoUrl.startsWith("data:") ? "" : f.logoUrl} onChange={(e) => setF({ ...f, logoUrl: e.target.value })} placeholder={f.logoUrl.startsWith("data:") ? t("Uploaded image") : "https://…/logo.png"} /></Label>
+            <div className="mt-1 flex items-center gap-3"><ImageUpload label={t("Upload an image")} onPick={(logoUrl) => setF({ ...f, logoUrl })} />{f.logoUrl && <button type="button" className="text-xs text-mute hover:text-bad" onClick={() => setF({ ...f, logoUrl: "" })}>{t("Remove")}</button>}</div></div>
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Label>{t("Theme")}<Select value={f.theme} onChange={(e) => setF({ ...f, theme: e.target.value })}>{THEMES.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</Select></Label>
@@ -67,6 +70,7 @@ export default function StatusPages() {
           </div>
           <PagePreview title={f.title} description={f.description} logoUrl={f.logoUrl} theme={f.theme} layout={f.layout} accent={f.accent} style={f.style ?? DEFAULT_STYLE} />
         </div>
+        <PageOptionsFields value={f.options ?? DEFAULT_OPTIONS} onChange={(options) => setF({ ...f, options })} />
         <Label>{t("Custom domain")}<Input value={f.domain ?? ""} onChange={(e) => setF({ ...f, domain: e.target.value })} placeholder="status.example.com" /></Label>
         <Label>{t("Access password (private page)")}<Input type="password" autoComplete="new-password" value={f.accessPassword ?? ""} onChange={(e) => setF({ ...f, accessPassword: e.target.value, clearPassword: false })} placeholder={f.hasPassword ? t("Password set — type a new one to change it") : t("Leave empty for a public page")} /></Label>
         {f.hasPassword && !f.accessPassword && <label className="flex items-center gap-2 text-sm text-mute"><input type="checkbox" checked={!!f.clearPassword} onChange={(e) => setF({ ...f, clearPassword: e.target.checked })} />{t("Remove the password (make the page public)")}</label>}
@@ -100,6 +104,7 @@ export default function StatusPages() {
             <div className="flex gap-1.5">
               <Button safe variant="ghost" title={t("Copy link")} onClick={() => { navigator.clipboard.writeText(url(p.slug)); toast(t("Link copied")); }}><Copy className="h-4 w-4" /></Button>
               <a href={`/status/${p.slug}`} target="_blank"><Button safe variant="ghost" title={t("Open")}><ExternalLink className="h-4 w-4" /></Button></a>
+              <Button variant="ghost" title={t("Duplicate")} onClick={async () => { await api(`/api/status-pages/${p.id}/duplicate`, "POST"); toast(t("Page duplicated")); reload(); }}><Files className="h-4 w-4" /></Button>
               <Button variant="ghost" onClick={() => edit(p.id)}>{t("Edit")}</Button>
               <Button variant="danger" onClick={async () => { if (confirm(t("Delete this page?"))) { await api(`/api/status-pages/${p.id}`, "DELETE"); toast(t("Page deleted")); reload(); } }}><Trash2 className="h-4 w-4" /></Button></div></div>
         </Card>))}

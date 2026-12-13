@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { db, channels, subscribers, statusPages, statusGroups, statusGroupMonitors, incidents, incidentUpdates } from "@/db";
 import { getSetting } from "./settings";
 import { geminiConfigured } from "./gemini";
+import { parseIds } from "./incident-tools";
 import { polishIncidentEmail } from "./ai";
 
 export async function smtpConfig(): Promise<Record<string, string> | null> {
@@ -15,6 +16,12 @@ export async function sendMail(cfg: Record<string, string>, to: string, subject:
 }
 export const publicBase = () => (process.env.PUBLIC_URL || "http://localhost:3000").replace(/\/$/, "");
 const base = () => (process.env.PUBLIC_URL || "http://localhost:3000").replace(/\/$/, "");
+
+/** A subscriber who picked services only hears about those; events naming no service reach everyone. */
+export function wants(sub: { monitorIds: string }, affected: string[]) {
+  const picked = parseIds(sub.monitorIds);
+  return !picked.length || !affected.length || affected.some((id) => picked.includes(id));
+}
 
 /** Announce an upcoming maintenance to subscribers of the pages showing an affected monitor. Never throws. */
 export async function notifyMaintenanceSubscribers(title: string, startsAt: number, endsAt: number, monitorIds: string[]) {
@@ -30,7 +37,7 @@ export async function notifyMaintenanceSubscribers(title: string, startsAt: numb
     if (!pages.length) return;
     const subs = (await db.select().from(subscribers).where(inArray(subscribers.pageId, pages.map((p) => p.id)))).filter((s) => s.confirmed);
     const when = `${new Date(startsAt).toUTCString()} → ${new Date(endsAt).toUTCString()}`;
-    for (const s of subs) {
+    for (const s of subs.filter((x) => wants(x, monitorIds))) {
       const p = pages.find((x) => x.id === s.pageId)!;
       await sendMail(cfg, s.email, `[${p.title}] Scheduled maintenance: ${title}`, `${title}\n\n${when}\n\n${base()}/status/${p.slug}\n\nUnsubscribe: ${base()}/api/public/unsubscribe?token=${s.token}`).catch(() => {});
     }
@@ -58,7 +65,8 @@ export async function notifyIncidentSubscribers(incidentId: string) {
       }
       texts.set(p.id, t);
     }
-    for (const s of subs) {
+    const affected = [...parseIds(inc.monitorIds), ...(inc.monitorId ? [inc.monitorId] : [])];
+    for (const s of subs.filter((x) => wants(x, affected))) {
       const p = pages.find((x) => x.id === s.pageId)!, t = texts.get(p.id)!;
       await sendMail(cfg, s.email, t.subject, `${t.body}\n\n${base()}/status/${p.slug}\n\nUnsubscribe: ${base()}/api/public/unsubscribe?token=${s.token}`).catch(() => {});
     }

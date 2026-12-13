@@ -2,6 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import { db, isPg, monitors, statusPages, statusGroups, statusGroupMonitors } from "@/db";
 import { canViewPage } from "@/lib/pageaccess";
 import { bus, type CheckEvent } from "@/lib/bus";
+import { normalizeOptions } from "@/lib/page-options";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -15,11 +16,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   const links = gs.length ? await db.select().from(statusGroupMonitors).where(inArray(statusGroupMonitors.groupId, gs.map((g) => g.id))) : [];
   const ids = new Set(links.map((l) => l.monitorId));
   const enc = new TextEncoder();
+  const { showLatency } = normalizeOptions(p.options);
   let cleanup = () => {};
   const stream = new ReadableStream({
     start(controller) {
       const send = (s: string) => { try { controller.enqueue(enc.encode(s)); } catch { cleanup(); } };
-      const onCheck = (e: CheckEvent) => { if (ids.has(e.monitorId)) send(`data: ${JSON.stringify(e)}\n\n`); };
+      const onCheck = (e: CheckEvent) => { if (ids.has(e.monitorId)) send(`data: ${JSON.stringify(showLatency ? e : { ...e, latency: null })}\n\n`); };
       // PostgreSQL: any instance may run the check, so watch the database; SQLite: the engine is in this process.
       const seen = new Map<string, number>();
       let first = true;

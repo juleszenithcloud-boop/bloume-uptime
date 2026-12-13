@@ -47,7 +47,7 @@ export const statusPages = sqliteTable("status_pages", {
   id: id(), slug: text("slug").notNull().unique(), title: text("title").notNull(), description: text("description").notNull().default(""),
   logoUrl: text("logo_url").notNull().default(""),
   theme: text("theme").notNull().default("dark"), layout: text("layout").notNull().default("classic"), accent: text("accent").notNull().default("#7c83ff"),
-  domain: text("domain").notNull().default(""), accessPassword: text("access_password").notNull().default(""), footer: text("footer").notNull().default(""), style: text("style").notNull().default("{}"), customCss: text("custom_css").notNull().default(""), isHome: integer("is_home", { mode: "boolean" }).notNull().default(false),
+  domain: text("domain").notNull().default(""), accessPassword: text("access_password").notNull().default(""), footer: text("footer").notNull().default(""), style: text("style").notNull().default("{}"), customCss: text("custom_css").notNull().default(""), options: text("options").notNull().default("{}"), isHome: integer("is_home", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at").notNull().$defaultFn(now),
 });
 export const statusGroups = sqliteTable("status_groups", {
@@ -82,7 +82,7 @@ export const events = sqliteTable("events", {
 });
 export const auditLog = sqliteTable("audit_log", { id: integer("id").primaryKey({ autoIncrement: true }), ts: integer("ts").notNull(), actor: text("actor").notNull(), action: text("action").notNull(), detail: text("detail").notNull().default("") });
 export const maintenances = sqliteTable("maintenances", { id: id(), title: text("title").notNull(), startsAt: integer("starts_at").notNull(), endsAt: integer("ends_at").notNull(), monitorIds: text("monitor_ids").notNull().default("[]"), recurrence: text("recurrence").notNull().default(""), announceHours: integer("announce_hours").notNull().default(0), announced: integer("announced"), createdAt: integer("created_at").notNull().$defaultFn(now) });
-export const subscribers = sqliteTable("subscribers", { id: id(), email: text("email").notNull(), pageId: text("page_id").notNull().references(() => statusPages.id, { onDelete: "cascade" }), token: text("token").notNull(), confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false), createdAt: integer("created_at").notNull().$defaultFn(now) });
+export const subscribers = sqliteTable("subscribers", { id: id(), email: text("email").notNull(), pageId: text("page_id").notNull().references(() => statusPages.id, { onDelete: "cascade" }), token: text("token").notNull(), monitorIds: text("monitor_ids").notNull().default("[]"), confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false), createdAt: integer("created_at").notNull().$defaultFn(now) });
 export const alerts = sqliteTable("alerts", { id: id(), monitorId: text("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }), startedAt: integer("started_at").notNull(), token: text("token").notNull(),
   ackedAt: integer("acked_at"), ackedBy: text("acked_by"), stepsSent: integer("steps_sent").notNull().default(0), resolvedAt: integer("resolved_at") });
 export const pushSubscriptions = sqliteTable("push_subscriptions", { id: id(), endpoint: text("endpoint").notNull().unique(), p256dh: text("p256dh").notNull(), auth: text("auth").notNull(), userEmail: text("user_email").notNull().default(""), createdAt: integer("created_at").notNull().$defaultFn(now) });

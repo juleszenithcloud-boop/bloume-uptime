@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0
+
+- Status pages: logo and favicon upload, announcement banner, collapsible groups, footer links, choice of public metrics (uptime, bars, response times), share image, duplication.
+- Visitors: monthly incident history, a link per incident, language switch, local time zone, subscription to selected services, Atom feed.
+
 ## 1.9.0
 
 - Incidents: templates, search, status filter, duration, post-mortem, CSV and Markdown export, linked monitors, preview before publishing, editing of published updates, creation from a failing monitor.
