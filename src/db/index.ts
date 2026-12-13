@@ -73,6 +73,7 @@ function initSqlite(): State {
   addCol("maintenances", "announced", "INTEGER");
   addCol("status_pages", "options", "TEXT NOT NULL DEFAULT '{}'");
   addCol("subscribers", "monitor_ids", "TEXT NOT NULL DEFAULT '[]'");
+  addCol("notification_channels", "options", "TEXT NOT NULL DEFAULT '{}'");
   addCol("sessions", "ua", "TEXT NOT NULL DEFAULT ''");
   return { kind: "sqlite", sqlite, db: drizzleSqlite(sqlite, { schema: sqliteSchema }), ready: Promise.resolve() };
 }
@@ -141,5 +142,5 @@ export async function closeDb() { const s = g.__bu; if (s?.pool) await s.pool.en
 
 // Runtime: use the pg twins when running on PostgreSQL (their TypeScript types are the SQLite ones).
 const S = (isPg ? pgSchema : sqliteSchema) as typeof sqliteSchema;
-export const { users, sessions, apiKeys, monitors, checks, dailyStats, statusPages, statusGroups, statusGroupMonitors, incidents, incidentUpdates, channels, events, auditLog, maintenances, subscribers, alerts, pushSubscriptions, externalRefs, probes, probeResults, leaderLease, settings } = S;
+export const { users, sessions, apiKeys, monitors, checks, dailyStats, statusPages, statusGroups, statusGroupMonitors, incidents, incidentUpdates, channels, events, auditLog, maintenances, subscribers, alerts, pushSubscriptions, externalRefs, probes, probeResults, leaderLease, settings, deliveries } = S;
 export const MIGRATION = sqliteSchema.MIGRATION;

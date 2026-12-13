@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.0
+
+- New channels: Microsoft Teams, Mattermost, Google Chat, Gotify, Pushover, Matrix; optional access token for ntfy.
+- Per-channel rules: monitors, tags, quiet hours, message template.
+- On-call rotation, grouping of simultaneous outages, slow-response alert, retries and delivery history.
+
 ## 1.10.0
 
 - Status pages: logo and favicon upload, announcement banner, collapsible groups, footer links, choice of public metrics (uptime, bars, response times), share image, duplication.

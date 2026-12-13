@@ -73,7 +73,7 @@ export const incidentUpdates = pgTable("incident_updates", {
 });
 export const channels = pgTable("notification_channels", {
   id: id(), name: text("name").notNull(), type: text("type").notNull(), // discord|slack|webhook|email
-  config: text("config").notNull().default("{}"), enabled: boolean("enabled").notNull().default(true), events: text("events").notNull().default("down,up,ssl"),
+  config: text("config").notNull().default("{}"), enabled: boolean("enabled").notNull().default(true), events: text("events").notNull().default("down,up,ssl"), options: text("options").notNull().default("{}"),
   createdAt: bigint("created_at", { mode: "number" }).notNull().$defaultFn(now),
 });
 
@@ -92,5 +92,7 @@ export const probes = pgTable("probes", { id: id(), name: text("name").notNull()
 export const probeResults = pgTable("probe_results", { monitorId: text("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }), probeId: text("probe_id").notNull(), ts: bigint("ts", { mode: "number" }).notNull(),
   up: boolean("up").notNull(), latency: bigint("latency", { mode: "number" }), error: text("error") }, (t) => ({ pk: primaryKey({ columns: [t.monitorId, t.probeId] }) }));
 export const leaderLease = pgTable("leader_lease", { id: text("id").primaryKey(), holder: text("holder").notNull(), expiresAt: bigint("expires_at", { mode: "number" }).notNull() });
+export const deliveries = pgTable("deliveries", { id: id(), channelId: text("channel_id").notNull(), channelName: text("channel_name").notNull(), kind: text("kind").notNull(), monitor: text("monitor").notNull(),
+  ok: boolean("ok").notNull(), error: text("error").notNull().default(""), attempts: bigint("attempts", { mode: "number" }).notNull().default(1), ts: bigint("ts", { mode: "number" }).notNull() });
 export const settings = pgTable("settings", { key: text("key").primaryKey(), value: text("value").notNull() });
 

@@ -1,6 +1,6 @@
 import { sql, eq, lt } from "drizzle-orm";
 import { and, isNull } from "drizzle-orm";
-import { db, transact, isPg, getSqlite, monitors, checks, dailyStats, events, auditLog, incidents, incidentUpdates } from "@/db";
+import { db, transact, isPg, getSqlite, monitors, checks, dailyStats, events, auditLog, incidents, incidentUpdates, deliveries } from "@/db";
 import { getSetting } from "./settings";
 import { notifyIncidentSubscribers } from "./subscribers";
 import { runCheck, type CheckResult } from "./checks";
@@ -67,6 +67,11 @@ export async function recordResult(m: Monitor, r: CheckResult, now = Date.now(),
         await notifyAll({ ...base, message: analysis ? `${base.message}\n\n🤖 ${analysis}` : base.message });
       })();
     } else void notifyAll(base);
+  }
+  const slow = prev === "up" && status === "degraded" && m.slowMs > 0 && r.latency != null && r.latency > m.slowMs;
+  if (slow && g.__buEngine && (g.__buEngine.sslAlert.get("slow:" + m.id) ?? 0) < now - 3600000) {
+    g.__buEngine.sslAlert.set("slow:" + m.id, now); // at most one slowness alert per monitor and hour
+    void notifyAll({ kind: "slow", monitorId: m.id, monitor: m.name, target: m.target, message: `Response took ${r.latency} ms (threshold ${m.slowMs} ms).`, at: now });
   }
   const days = r.sslExpiresAt ? (r.sslExpiresAt - now) / 86400000 : null;
   const eng = g.__buEngine;
@@ -202,6 +207,7 @@ export async function cleanup(days = Number(process.env.DATA_RETENTION_DAYS) || 
   await db.delete(dailyStats).where(lt(dailyStats.day, dayKey(cutoff)));
   await db.delete(events).where(lt(events.ts, cutoff));
   await db.delete(auditLog).where(lt(auditLog.ts, cutoff));
+  await db.delete(deliveries).where(lt(deliveries.ts, cutoff));
 }
 
 export function startEngine() {

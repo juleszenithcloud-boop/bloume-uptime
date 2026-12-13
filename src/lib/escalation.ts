@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, alerts, channels, monitors } from "@/db";
 import { getSetting, setSetting } from "./settings";
-import { sendToChannel } from "./notify";
+import { deliver } from "./notify";
 
 export type Step = { channelId: string; afterMin: number };
 export function getPolicy(): Step[] {
@@ -50,11 +50,8 @@ export async function processEscalations(now = Date.now()): Promise<number> {
     for (; level < policy.length && (now - a.startedAt) / 60000 >= policy[level].afterMin; level++) {
       const [ch] = await db.select().from(channels).where(eq(channels.id, policy[level].channelId));
       if (ch?.enabled) {
-        try {
-          await sendToChannel(ch.type, JSON.parse(ch.config), { kind: "down", monitor: mon.name, monitorId: mon.id, target: mon.target, channelId: ch.id, at: now,
-            message: `🚨 ESCALATION level ${level + 1}: still down and not acknowledged after ${policy[level].afterMin} min. ${mon.lastError ?? ""}\nAcknowledge: ${ackUrl(a.token)}`.trim() });
-          sent++;
-        } catch (e) { console.error("[escalation]", ch.name, (e as Error).message); }
+        if (await deliver(ch, { kind: "down", monitor: mon.name, monitorId: mon.id, target: mon.target, at: now,
+          message: `🚨 ESCALATION level ${level + 1}: still down and not acknowledged after ${policy[level].afterMin} min. ${mon.lastError ?? ""}\nAcknowledge: ${ackUrl(a.token)}`.trim() })) sent++;
       }
     }
     if (level !== a.stepsSent) await db.update(alerts).set({ stepsSent: level }).where(eq(alerts.id, a.id));
