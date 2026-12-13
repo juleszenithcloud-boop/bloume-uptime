@@ -18,7 +18,7 @@ import path from "node:path";
 import { slaPdf } from "./pdf";
 import { ackUrl, getPolicy, openAlert, processEscalations, resolveAlerts } from "./escalation";
 import { dayKey, fmtDuration } from "./utils";
-import { allWindows, inMaintenance } from "./maintenance";
+import { allWindows, announceMaintenances, inMaintenance } from "./maintenance";
 
 type Monitor = typeof monitors.$inferSelect;
 const g = globalThis as unknown as { __buEngine?: { timer: NodeJS.Timeout; running: Set<string>; sslAlert: Map<string, number>; reminders: Map<string, number>; lastClean: number } };
@@ -139,6 +139,7 @@ async function tick() {
     checkMonitor(m).catch((e) => console.error("[engine]", m.name, e)).finally(() => eng.running.delete(m.id));
   }
   if (now - eng.lastClean > 3600000) { eng.lastClean = now; cleanup().catch((e) => console.error("[cleanup]", e)); }
+  announceMaintenances(windows, now).catch((e) => console.error("[maintenance]", e));
   maybeSendDigest(now).catch(() => {});
   maybeSendMonthlyReport(now).catch((e) => console.error("[report]", e));
   maybeBackup(now).catch((e) => console.error("[backup]", e));

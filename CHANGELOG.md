@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+
+- Incidents: templates, search, status filter, duration, post-mortem, CSV and Markdown export, linked monitors, preview before publishing, editing of published updates, creation from a failing monitor.
+- Maintenance: daily, weekly and monthly repeats, month calendar, email notice to subscribers beforehand, duplication, calendar (iCal) link on status pages.
+- PostgreSQL: columns added by new versions are now created on existing databases.
+
 ## 1.8.0
 - Monitor list: sorting, tag and status filters with counts, bulk test and tagging, CSV export, keyboard shortcuts, quick pause and copy.
 - Monitor form: test before saving. Monitor page: open the address, export checks, downtime minutes.

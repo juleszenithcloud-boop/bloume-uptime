@@ -63,6 +63,7 @@ export const statusGroupMonitors = pgTable("status_group_monitors", {
 export const incidents = pgTable("incidents", {
   id: id(), title: text("title").notNull(), impact: text("impact").notNull().default("minor"),
   status: text("status").notNull().default("investigating"), pageId: text("page_id"),
+  monitorIds: text("monitor_ids").notNull().default("[]"), postmortem: text("postmortem").notNull().default(""),
   auto: boolean("auto").notNull().default(false), monitorId: text("monitor_id"),
   createdAt: bigint("created_at", { mode: "number" }).notNull().$defaultFn(now), resolvedAt: bigint("resolved_at", { mode: "number" }),
 });
@@ -81,7 +82,7 @@ export const events = pgTable("events", {
   ts: bigint("ts", { mode: "number" }).notNull(), status: text("status").notNull(), message: text("message"), analysis: text("analysis"),
 });
 export const auditLog = pgTable("audit_log", { id: bigserial("id", { mode: "number" }).primaryKey(), ts: bigint("ts", { mode: "number" }).notNull(), actor: text("actor").notNull(), action: text("action").notNull(), detail: text("detail").notNull().default("") });
-export const maintenances = pgTable("maintenances", { id: id(), title: text("title").notNull(), startsAt: bigint("starts_at", { mode: "number" }).notNull(), endsAt: bigint("ends_at", { mode: "number" }).notNull(), monitorIds: text("monitor_ids").notNull().default("[]"), createdAt: bigint("created_at", { mode: "number" }).notNull().$defaultFn(now) });
+export const maintenances = pgTable("maintenances", { id: id(), title: text("title").notNull(), startsAt: bigint("starts_at", { mode: "number" }).notNull(), endsAt: bigint("ends_at", { mode: "number" }).notNull(), monitorIds: text("monitor_ids").notNull().default("[]"), recurrence: text("recurrence").notNull().default(""), announceHours: bigint("announce_hours", { mode: "number" }).notNull().default(0), announced: bigint("announced", { mode: "number" }), createdAt: bigint("created_at", { mode: "number" }).notNull().$defaultFn(now) });
 export const subscribers = pgTable("subscribers", { id: id(), email: text("email").notNull(), pageId: text("page_id").notNull().references(() => statusPages.id, { onDelete: "cascade" }), token: text("token").notNull(), confirmed: boolean("confirmed").notNull().default(false), createdAt: bigint("created_at", { mode: "number" }).notNull().$defaultFn(now) });
 export const alerts = pgTable("alerts", { id: id(), monitorId: text("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }), startedAt: bigint("started_at", { mode: "number" }).notNull(), token: text("token").notNull(),
   ackedAt: bigint("acked_at", { mode: "number" }), ackedBy: text("acked_by"), stepsSent: bigint("steps_sent", { mode: "number" }).notNull().default(0), resolvedAt: bigint("resolved_at", { mode: "number" }) });

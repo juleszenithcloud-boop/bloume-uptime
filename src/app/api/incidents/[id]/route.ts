@@ -6,7 +6,11 @@ import { notifyIncidentSubscribers } from "@/lib/subscribers";
 const STATUSES = ["investigating", "identified", "monitoring", "resolved"];
 export const PATCH = withAuth<{ id: string }>(async (req: NextRequest, { params }) => {
   const { id } = await params;
-  const b = await body<{ status?: string; message?: string }>(req);
+  const b = await body<{ status?: string; message?: string; postmortem?: string }>(req);
+  if (b.status === undefined && typeof b.postmortem === "string") {
+    const [p] = await db.update(incidents).set({ postmortem: b.postmortem.trim().slice(0, 10000) }).where(eq(incidents.id, id)).returning();
+    return p ? json(p) : err("Not found", 404);
+  }
   if (!STATUSES.includes(String(b.status))) return err("Invalid status");
   const [i] = await db.update(incidents).set({ status: b.status!, resolvedAt: b.status === "resolved" ? Date.now() : null }).where(eq(incidents.id, id)).returning();
   if (!i) return err("Not found", 404);

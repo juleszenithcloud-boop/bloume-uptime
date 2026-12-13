@@ -62,6 +62,7 @@ export const statusGroupMonitors = sqliteTable("status_group_monitors", {
 export const incidents = sqliteTable("incidents", {
   id: id(), title: text("title").notNull(), impact: text("impact").notNull().default("minor"),
   status: text("status").notNull().default("investigating"), pageId: text("page_id"),
+  monitorIds: text("monitor_ids").notNull().default("[]"), postmortem: text("postmortem").notNull().default(""),
   auto: integer("auto", { mode: "boolean" }).notNull().default(false), monitorId: text("monitor_id"),
   createdAt: integer("created_at").notNull().$defaultFn(now), resolvedAt: integer("resolved_at"),
 });
@@ -80,7 +81,7 @@ export const events = sqliteTable("events", {
   ts: integer("ts").notNull(), status: text("status").notNull(), message: text("message"), analysis: text("analysis"),
 });
 export const auditLog = sqliteTable("audit_log", { id: integer("id").primaryKey({ autoIncrement: true }), ts: integer("ts").notNull(), actor: text("actor").notNull(), action: text("action").notNull(), detail: text("detail").notNull().default("") });
-export const maintenances = sqliteTable("maintenances", { id: id(), title: text("title").notNull(), startsAt: integer("starts_at").notNull(), endsAt: integer("ends_at").notNull(), monitorIds: text("monitor_ids").notNull().default("[]"), createdAt: integer("created_at").notNull().$defaultFn(now) });
+export const maintenances = sqliteTable("maintenances", { id: id(), title: text("title").notNull(), startsAt: integer("starts_at").notNull(), endsAt: integer("ends_at").notNull(), monitorIds: text("monitor_ids").notNull().default("[]"), recurrence: text("recurrence").notNull().default(""), announceHours: integer("announce_hours").notNull().default(0), announced: integer("announced"), createdAt: integer("created_at").notNull().$defaultFn(now) });
 export const subscribers = sqliteTable("subscribers", { id: id(), email: text("email").notNull(), pageId: text("page_id").notNull().references(() => statusPages.id, { onDelete: "cascade" }), token: text("token").notNull(), confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false), createdAt: integer("created_at").notNull().$defaultFn(now) });
 export const alerts = sqliteTable("alerts", { id: id(), monitorId: text("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }), startedAt: integer("started_at").notNull(), token: text("token").notNull(),
   ackedAt: integer("acked_at"), ackedBy: text("acked_by"), stepsSent: integer("steps_sent").notNull().default(0), resolvedAt: integer("resolved_at") });

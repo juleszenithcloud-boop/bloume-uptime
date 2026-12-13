@@ -70,6 +70,7 @@ export async function StatusView({ slug }: { slug: string }) {
           {d.activeIncidents.map((i) => (
             <section key={i.id} className="mb-4 rounded-xl border border-line bg-panel p-5">
               <div className="flex items-center justify-between"><h2 className="font-medium">📌 {i.title}</h2><span className={cn("text-xs font-semibold uppercase", IMPACT[i.impact])}>{t(i.impact)}</span></div>
+              {i.affected.length > 0 && <p className="mt-1 text-xs text-mute">{t("Affected")} : {i.affected.join(", ")}</p>}
               <ul className="mt-3 space-y-2 text-sm">{i.updates.map((u) => (<li key={u.id}><b>{t(LABEL[u.status])}</b> <span className="text-mute">— {new Date(u.createdAt).toLocaleString("en-GB", { timeZone: "UTC" })} UTC</span><p className="text-mute">{u.message}</p></li>))}</ul>
             </section>
           ))}
@@ -95,12 +96,14 @@ export async function StatusView({ slug }: { slug: string }) {
             {d.incidents.map((i) => (
               <div key={i.id} className="mb-3 rounded-xl border border-line bg-panel p-5 text-sm">
                 <div className="flex justify-between"><span className="font-medium">{i.title}</span><span className={cn("text-xs font-semibold uppercase", IMPACT[i.impact])}>{t(i.impact)}</span></div>
+                {i.affected.length > 0 && <p className="mt-1 text-xs text-mute">{t("Affected")} : {i.affected.join(", ")}</p>}
                 {i.updates.map((u) => <p key={u.id} className="mt-2 text-mute"><b className="text-fg">{t(LABEL[u.status])}</b> · {new Date(u.createdAt).toLocaleString("en-GB", { timeZone: "UTC" })} UTC — {u.message}</p>)}
+                {i.postmortem && <div className="mt-3 border-t border-line pt-3"><b>{t("Post-mortem")}</b><p className="mt-1 whitespace-pre-line text-mute">{i.postmortem}</p></div>}
               </div>
             ))}
           </section>
           <div className="mt-10"><SubscribeForm slug={d.page.slug} /></div>
-          <footer className="mt-8 space-y-1 text-center text-xs text-mute"><div className="flex justify-center"><LiveStatus slug={d.page.slug} /></div><div><AutoRefresh at={d.generatedAt} /></div>{d.page.footer && <div>{d.page.footer}</div>}<div><a className="hover:text-fg" href={`/api/public/status/${d.page.slug}/feed`}>{t("RSS")}</a> {t("· Powered by Bloume Uptime")}</div></footer>
+          <footer className="mt-8 space-y-1 text-center text-xs text-mute"><div className="flex justify-center"><LiveStatus slug={d.page.slug} /></div><div><AutoRefresh at={d.generatedAt} /></div>{d.page.footer && <div>{d.page.footer}</div>}<div><a className="hover:text-fg" href={`/api/public/status/${d.page.slug}/feed`}>{t("RSS")}</a> · <a className="hover:text-fg" href={`/api/public/status/${d.page.slug}/ics`}>{t("Maintenance calendar")}</a> {t("· Powered by Bloume Uptime")}</div></footer>
         </main>
       </div>
     </div>

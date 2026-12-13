@@ -4,6 +4,8 @@ import { db, checks, dailyStats, monitors, incidents, incidentUpdates, statusPag
 import { dayKey, fillDays, pct } from "./utils";
 import { regionsFor } from "./probes";
 import { allWindows, inMaintenance, windowActive, windowCovers } from "./maintenance";
+import { nextOccurrence } from "./recurrence";
+import { parseIds } from "./incident-tools";
 
 const DAY = 86400000;
 
@@ -65,7 +67,11 @@ export async function getStatusPageData(slug: string) {
     monData.set(m.id, { id: m.id, name: m.name, status: m.paused ? "paused" : inMaintenance(m, windows) ? "maintenance" : m.status, uptime90: pct(b.reduce((a, d) => a + d.up, 0), t), bars: b, spark, regions: m.multi ? await regionsFor(m.id, m.intervalSec) : [] });
   }
   const all = await incidentsWithUpdates(Date.now() - 14 * DAY);
-  const mine = all.filter((i) => !i.pageId || i.pageId === page.id);
+  // only name monitors that this page already shows
+  const names = new Map(mons.map((m) => [m.id, m.name]));
+  const mine = all.filter((i) => !i.pageId || i.pageId === page.id).map(({ monitorIds, ...i }) => ({
+    ...i, affected: [...new Set([...parseIds(monitorIds), ...(i.monitorId ? [i.monitorId] : [])])].map((x) => names.get(x)).filter((x): x is string => !!x),
+  }));
   const active = mine.filter((i) => !i.resolvedAt);
   const inMaint = (m: (typeof mons)[number]) => inMaintenance(m, windows);
   const statuses = mons.filter((m) => !m.paused && !inMaint(m)).map((m) => m.status);
@@ -87,8 +93,9 @@ export async function getStatusPageData(slug: string) {
       return [...m.values()];
     })(),
     groups: groups.map((g) => ({ id: g.id, name: g.name, monitors: links.filter((l) => l.groupId === g.id).map((l) => monData.get(l.monitorId)).filter(Boolean) })),
-    maintenances: windows.filter((w) => w.endsAt > Date.now() && w.startsAt < Date.now() + 14 * DAY && mons.some((m) => windowCovers(w, m.id)))
-      .sort((a, b) => a.startsAt - b.startsAt).map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, endsAt: w.endsAt, active: windowActive(w) })),
+    maintenances: windows.filter((w) => mons.some((m) => windowCovers(w, m.id)))
+      .flatMap((w) => { const o = nextOccurrence(w); return o && o.startsAt < Date.now() + 14 * DAY ? [{ id: w.id, title: w.title, startsAt: o.startsAt, endsAt: o.endsAt, recurrence: w.recurrence, active: windowActive(w) }] : []; })
+      .sort((a, b) => a.startsAt - b.startsAt),
     activeIncidents: active, incidents: mine, generatedAt: Date.now(),
   };
 }

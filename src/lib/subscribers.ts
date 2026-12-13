@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import { eq, inArray } from "drizzle-orm";
-import { db, channels, subscribers, statusPages, incidents, incidentUpdates } from "@/db";
+import { db, channels, subscribers, statusPages, statusGroups, statusGroupMonitors, incidents, incidentUpdates } from "@/db";
 import { getSetting } from "./settings";
 import { geminiConfigured } from "./gemini";
 import { polishIncidentEmail } from "./ai";
@@ -15,6 +15,27 @@ export async function sendMail(cfg: Record<string, string>, to: string, subject:
 }
 export const publicBase = () => (process.env.PUBLIC_URL || "http://localhost:3000").replace(/\/$/, "");
 const base = () => (process.env.PUBLIC_URL || "http://localhost:3000").replace(/\/$/, "");
+
+/** Announce an upcoming maintenance to subscribers of the pages showing an affected monitor. Never throws. */
+export async function notifyMaintenanceSubscribers(title: string, startsAt: number, endsAt: number, monitorIds: string[]) {
+  try {
+    const cfg = await smtpConfig();
+    if (!cfg) return;
+    let pages = await db.select().from(statusPages);
+    if (monitorIds.length) {
+      const links = await db.select().from(statusGroupMonitors).where(inArray(statusGroupMonitors.monitorId, monitorIds));
+      const groups = links.length ? await db.select().from(statusGroups).where(inArray(statusGroups.id, links.map((l) => l.groupId))) : [];
+      pages = pages.filter((p) => groups.some((g) => g.pageId === p.id));
+    }
+    if (!pages.length) return;
+    const subs = (await db.select().from(subscribers).where(inArray(subscribers.pageId, pages.map((p) => p.id)))).filter((s) => s.confirmed);
+    const when = `${new Date(startsAt).toUTCString()} → ${new Date(endsAt).toUTCString()}`;
+    for (const s of subs) {
+      const p = pages.find((x) => x.id === s.pageId)!;
+      await sendMail(cfg, s.email, `[${p.title}] Scheduled maintenance: ${title}`, `${title}\n\n${when}\n\n${base()}/status/${p.slug}\n\nUnsubscribe: ${base()}/api/public/unsubscribe?token=${s.token}`).catch(() => {});
+    }
+  } catch {}
+}
 
 /** Email every subscriber of the page(s) concerned by an incident. Best effort, never throws. */
 export async function notifyIncidentSubscribers(incidentId: string) {

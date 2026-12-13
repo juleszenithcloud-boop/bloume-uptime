@@ -36,6 +36,7 @@ export default function MonitorPage({ params }: { params: Promise<{ id: string }
   return (
     <>
       <PageTitle title={m.name}>
+        {!readOnly && m.status === "down" && <Button variant="ghost" onClick={() => router.push(`/dashboard/incidents?monitor=${m.id}`)}>{t("Create incident")}</Button>}
         {m.type !== "push" && <Button variant="ghost" onClick={run}><Zap className="h-4 w-4" />{t("Test now")}</Button>}
         <Button variant="ghost" onClick={async () => { await api(`/api/monitors/${id}`, "PATCH", { paused: !m.paused }); reload(); }}>{m.paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}{m.paused ? t("Resume") : t("Pause")}</Button>
         {!readOnly && st?.geminiConfigured && m.status === "down" && <Button variant="ghost" onClick={async () => { setWhy(t("Analysing…")); try { setWhy((await api<{ analysis: string }>("/api/ai/explain", "POST", { monitorId: id })).analysis); } catch (e) { setWhy(""); toast((e as Error).message, false); } }}>✨ {t("Explain this outage")}</Button>}

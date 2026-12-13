@@ -66,6 +66,11 @@ function initSqlite(): State {
   addCol("probes", "lat", "REAL");
   addCol("probes", "lon", "REAL");
   addCol("monitors", "multi", "INTEGER NOT NULL DEFAULT 0");
+  addCol("incidents", "monitor_ids", "TEXT NOT NULL DEFAULT '[]'");
+  addCol("incidents", "postmortem", "TEXT NOT NULL DEFAULT ''");
+  addCol("maintenances", "recurrence", "TEXT NOT NULL DEFAULT ''");
+  addCol("maintenances", "announce_hours", "INTEGER NOT NULL DEFAULT 0");
+  addCol("maintenances", "announced", "INTEGER");
   addCol("sessions", "ua", "TEXT NOT NULL DEFAULT ''");
   return { kind: "sqlite", sqlite, db: drizzleSqlite(sqlite, { schema: sqliteSchema }), ready: Promise.resolve() };
 }

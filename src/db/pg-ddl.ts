@@ -34,6 +34,12 @@ export function pgStatements(): string[] {
     }
     out.push(`CREATE TABLE IF NOT EXISTS "${c.name}" (${cols.join(", ")})`);
   }
+  // Columns added by later versions: CREATE TABLE IF NOT EXISTS leaves existing tables untouched.
+  for (const c of ordered) for (const col of c.columns) {
+    const def = col.hasDefault && col.default !== undefined ? ` DEFAULT ${lit(col.default)}` : "";
+    if (col.primary || col.isUnique || (col.notNull && !def)) continue;
+    out.push(`ALTER TABLE "${c.name}" ADD COLUMN IF NOT EXISTS "${col.name}" ${col.getSQLType()}${col.notNull ? " NOT NULL" : ""}${def}`);
+  }
   out.push('CREATE INDEX IF NOT EXISTS idx_checks_m_ts ON checks (monitor_id, ts)', 'CREATE INDEX IF NOT EXISTS idx_events_m_ts ON events (monitor_id, ts)');
   return out;
 }
