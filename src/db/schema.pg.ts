@@ -14,7 +14,7 @@ export const sessions = pgTable("sessions", {
   expiresAt: bigint("expires_at", { mode: "number" }).notNull(), createdAt: bigint("created_at", { mode: "number" }).notNull().default(0), ua: text("ua").notNull().default(""),
 });
 export const apiKeys = pgTable("api_keys", {
-  id: id(), name: text("name").notNull(), prefix: text("prefix").notNull(), keyHash: text("key_hash").notNull().unique(),
+  id: id(), name: text("name").notNull(), prefix: text("prefix").notNull(), keyHash: text("key_hash").notNull().unique(), scope: text("scope").notNull().default("full"),
   createdAt: bigint("created_at", { mode: "number" }).notNull().$defaultFn(now), lastUsedAt: bigint("last_used_at", { mode: "number" }),
 });
 export const monitors = pgTable("monitors", {
@@ -95,5 +95,6 @@ export const probeResults = pgTable("probe_results", { monitorId: text("monitor_
 export const leaderLease = pgTable("leader_lease", { id: text("id").primaryKey(), holder: text("holder").notNull(), expiresAt: bigint("expires_at", { mode: "number" }).notNull() });
 export const deliveries = pgTable("deliveries", { id: id(), channelId: text("channel_id").notNull(), channelName: text("channel_name").notNull(), kind: text("kind").notNull(), monitor: text("monitor").notNull(),
   ok: boolean("ok").notNull(), error: text("error").notNull().default(""), attempts: bigint("attempts", { mode: "number" }).notNull().default(1), ts: bigint("ts", { mode: "number" }).notNull() });
+export const invites = pgTable("invites", { tokenHash: text("token_hash").primaryKey(), role: text("role").notNull(), email: text("email").notNull().default(""), expiresAt: bigint("expires_at", { mode: "number" }).notNull(), createdAt: bigint("created_at", { mode: "number" }).notNull() });
 export const settings = pgTable("settings", { key: text("key").primaryKey(), value: text("value").notNull() });
 

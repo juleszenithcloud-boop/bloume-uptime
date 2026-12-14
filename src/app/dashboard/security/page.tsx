@@ -15,7 +15,9 @@ export default function Security() {
   const { data: tf, reload: reloadTf } = useApi<{ enabled: boolean }>("/api/account/2fa");
   const { data: sessions, reload: reloadS } = useApi<S[]>("/api/sessions");
   const { data: users, reload: reloadU } = useApi<U[]>("/api/users");
-  const { data: audit } = useApi<A[]>("/api/audit", 15000);
+  const [q, setQ] = useState("");
+  const { data: audit } = useApi<A[]>(`/api/audit?q=${encodeURIComponent(q)}`, 15000);
+  const [link, setLink] = useState("");
   const [setup, setSetup] = useState<{ secret: string; qr: string } | null>(null);
   const [code, setCode] = useState("");
   const [pw, setPw] = useState("");
@@ -55,15 +57,21 @@ export default function Security() {
         <Card className="mb-3 p-4"><form className="grid gap-3 sm:grid-cols-4" onSubmit={(e) => { e.preventDefault(); run(async () => { await api("/api/users", "POST", nu); setNu({ email: "", password: "", role: "viewer" }); reloadU(); }, "User created"); }}>
           <Input type="email" required placeholder="email" value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} />
           <Input type="password" required minLength={8} placeholder={t("Password")} value={nu.password} onChange={(e) => setNu({ ...nu, password: e.target.value })} />
-          <Select value={nu.role} onChange={(e) => setNu({ ...nu, role: e.target.value })}><option value="viewer">{t("Viewer (read-only)")}</option><option value="admin">Admin</option></Select><Button>{t("Add user")}</Button></form></Card>
+          <Select value={nu.role} onChange={(e) => setNu({ ...nu, role: e.target.value })}><option value="viewer">{t("Viewer (read-only)")}</option><option value="editor">{t("Editor")}</option><option value="admin">Admin</option></Select><Button>{t("Add user")}</Button></form></Card>
+        <Card className="mb-3 space-y-2 p-4">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-mute"><span className="mr-auto">{t("Or send an invitation link (single use, valid 7 days):")}</span>
+            {(["viewer", "editor", "admin"] as const).map((role) => <Button key={role} variant="ghost" onClick={() => run(async () => { const r = await api<{ path: string }>("/api/invites", "POST", { role }); setLink(window.location.origin + r.path); }, "Link created")}>{role === "viewer" ? t("Viewer (read-only)") : role === "editor" ? t("Editor") : "Admin"}</Button>)}</div>
+          {link && <div className="flex gap-2"><Input readOnly value={link} onFocus={(e) => e.target.select()} /><Button variant="ghost" onClick={() => { navigator.clipboard.writeText(link); toast(t("Link copied")); }}>{t("Copy")}</Button></div>}
+        </Card>
         <Card>{users.map((u) => (<div key={u.id} className="flex items-center justify-between border-b border-line px-4 py-3 text-sm last:border-0"><span className="text-fg">{u.email} <span className="ml-2 text-xs text-mute">{u.role}{u.totp ? " · 2FA" : ""}</span></span>
           <button className="text-mute hover:text-bad" onClick={() => run(async () => { await api(`/api/users/${u.id}`, "DELETE"); reloadU(); }, "User deleted")}><Trash2 className="h-4 w-4" /></button></div>))}</Card>
       </>}
 
       {audit && <>
         <H2>{t("Audit log")}</H2>
+        <Input className="mb-2" placeholder={t("Filter by user or action")} value={q} onChange={(e) => setQ(e.target.value)} />
         <Card>{audit.length === 0 && <p className="p-4 text-sm text-mute">—</p>}
-          {audit.slice(0, 40).map((a) => (<div key={a.id} className="flex flex-wrap gap-x-4 border-b border-line px-4 py-2 text-xs last:border-0"><span className="text-mute">{new Date(a.ts).toLocaleString()}</span><span className="text-fg">{a.actor}</span><code className="text-accent">{a.action}</code><span className="text-mute">{a.detail}</span></div>))}</Card>
+          {audit.slice(0, q ? 200 : 40).map((a) => (<div key={a.id} className="flex flex-wrap gap-x-4 border-b border-line px-4 py-2 text-xs last:border-0"><span className="text-mute">{new Date(a.ts).toLocaleString()}</span><span className="text-fg">{a.actor}</span><code className="text-accent">{a.action}</code><span className="text-mute">{a.detail}</span></div>))}</Card>
       </>}
     </>
   );

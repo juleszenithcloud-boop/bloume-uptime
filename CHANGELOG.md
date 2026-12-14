@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.0
+
+- Accounts: single-use invitation links, editor role (manages monitors, pages, incidents and maintenance, and sees monitor credentials), OpenID Connect sign-in for existing accounts, read-only API keys, audit log filter.
+- Operations: daily SQLite backup to S3-compatible storage (see .env.example), script to migrate from SQLite to PostgreSQL (scripts/migrate-to-postgres.mjs).
+
 ## 1.13.0
 
 - Analytics page: availability objectives and error budget, MTTR and MTBF, least stable monitors, latency comparison and trend, failure heatmap, custom period, CSV export.

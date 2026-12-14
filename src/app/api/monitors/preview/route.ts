@@ -12,4 +12,4 @@ export const POST = withAuth(async (req: NextRequest) => {
   if (v.type === "push") return err("A heartbeat cannot be tested in advance");
   const r = await runCheck({ ...DEFAULTS, ...v } as unknown as CheckInput);
   return json({ up: r.up, latency: r.latency, error: r.error, info: r.info });
-}, { admin: true });
+}, { editor: true });

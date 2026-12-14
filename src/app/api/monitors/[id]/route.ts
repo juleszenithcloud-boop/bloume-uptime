@@ -30,7 +30,7 @@ export const PATCH = withAuth<P>(async (req: NextRequest, { params }) => {
   if (before && v.target !== undefined && v.target !== before.target) Object.assign(v, { certPrint: "", contentHash: "", lastInfo: "" });
   const [m] = await db.update(monitors).set(v).where(eq(monitors.id, id)).returning();
   return m ? json(m) : err("Not found", 404);
-});
+}, { editor: true });
 /** The parent must exist and its own chain must not lead back to the monitor. */
 async function validParent(id: string, parent: string) {
   for (let cur = parent, i = 0; cur && i < 20; i++) {
@@ -45,4 +45,4 @@ export const DELETE = withAuth<P>(async (_r, { params }) => {
   const { id } = await params;
   await db.delete(monitors).where(eq(monitors.id, id));
   return json({ ok: true });
-});
+}, { editor: true });

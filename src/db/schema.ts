@@ -13,7 +13,7 @@ export const sessions = sqliteTable("sessions", {
   expiresAt: integer("expires_at").notNull(), createdAt: integer("created_at").notNull().default(0), ua: text("ua").notNull().default(""),
 });
 export const apiKeys = sqliteTable("api_keys", {
-  id: id(), name: text("name").notNull(), prefix: text("prefix").notNull(), keyHash: text("key_hash").notNull().unique(),
+  id: id(), name: text("name").notNull(), prefix: text("prefix").notNull(), keyHash: text("key_hash").notNull().unique(), scope: text("scope").notNull().default("full"),
   createdAt: integer("created_at").notNull().$defaultFn(now), lastUsedAt: integer("last_used_at"),
 });
 export const monitors = sqliteTable("monitors", {
@@ -94,6 +94,7 @@ export const probeResults = sqliteTable("probe_results", { monitorId: text("moni
 export const leaderLease = sqliteTable("leader_lease", { id: text("id").primaryKey(), holder: text("holder").notNull(), expiresAt: integer("expires_at").notNull() });
 export const deliveries = sqliteTable("deliveries", { id: id(), channelId: text("channel_id").notNull(), channelName: text("channel_name").notNull(), kind: text("kind").notNull(), monitor: text("monitor").notNull(),
   ok: integer("ok", { mode: "boolean" }).notNull(), error: text("error").notNull().default(""), attempts: integer("attempts").notNull().default(1), ts: integer("ts").notNull() });
+export const invites = sqliteTable("invites", { tokenHash: text("token_hash").primaryKey(), role: text("role").notNull(), email: text("email").notNull().default(""), expiresAt: integer("expires_at").notNull(), createdAt: integer("created_at").notNull() });
 export const settings = sqliteTable("settings", { key: text("key").primaryKey(), value: text("value").notNull() });
 
 export const MIGRATION = `
@@ -131,6 +132,7 @@ CREATE TABLE IF NOT EXISTS probes (id TEXT PRIMARY KEY, name TEXT NOT NULL, regi
 CREATE TABLE IF NOT EXISTS probe_results (monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE, probe_id TEXT NOT NULL, ts INTEGER NOT NULL, up INTEGER NOT NULL, latency INTEGER, error TEXT, PRIMARY KEY (monitor_id, probe_id));
 CREATE TABLE IF NOT EXISTS leader_lease (id TEXT PRIMARY KEY, holder TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, channel_name TEXT NOT NULL, kind TEXT NOT NULL, monitor TEXT NOT NULL, ok INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '', attempts INTEGER NOT NULL DEFAULT 1, ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS invites (token_hash TEXT PRIMARY KEY, role TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notification_channels (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}',
  enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);

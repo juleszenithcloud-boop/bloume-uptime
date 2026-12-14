@@ -18,4 +18,4 @@ export const POST = withAuth(async (req: NextRequest) => {
   const [m] = await db.insert(monitors).values(v as typeof monitors.$inferInsert).returning();
   if (m.type !== "push") void checkMonitor(m).catch(() => {});
   return json(m, 201);
-});
+}, { editor: true });

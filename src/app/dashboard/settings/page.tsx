@@ -32,6 +32,7 @@ function TvCard() {
 export default function Settings() {
   const t = useT();
   const { data: keys, reload } = useApi<K[]>("/api/api-keys");
+  const [scope, setScope] = useState("full");
   const { data: sys } = useApi<Sys>("/api/system");
   const { data: st, reload: reloadSt } = useApi<{ autoIncidents: string; autoIncidentImpact: string; repeatMinutes: string; weeklyDigest: string }>("/api/settings");
   const [name, setName] = useState("");
@@ -80,20 +81,21 @@ export default function Settings() {
 
       <H2>{t("API keys")}</H2>
       <p className="mb-3 text-sm text-mute">{t("Use")} <code>{t("Authorization: Bearer bu_live_…")}</code> {t("on the admin API. Keys are hashed and shown only once.")}</p>
-      <Card className="mb-3 p-4"><form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); const r = await api<{ key: string }>("/api/api-keys", "POST", { name }); setFresh(r.key); setName(""); reload(); }}>
-        <Input required placeholder={t("Key name")} value={name} onChange={(e) => setName(e.target.value)} /><Button>{t("Generate")}</Button></form>
+      <Card className="mb-3 p-4"><form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); const r = await api<{ key: string }>("/api/api-keys", "POST", { name, scope }); setFresh(r.key); setName(""); reload(); }}>
+        <Input required placeholder={t("Key name")} value={name} onChange={(e) => setName(e.target.value)} /><Select className="w-44" value={scope} onChange={(e) => setScope(e.target.value)}><option value="full">{t("Full access")}</option><option value="read">{t("Read only")}</option></Select><Button>{t("Generate")}</Button></form>
         {fresh && <p className="mt-3 break-all text-sm">{t("Copy now:")} <code className="text-ok">{fresh}</code></p>}</Card>
       <Card>
         {keys?.length === 0 && <p className="p-4 text-sm text-mute">{t("No API keys.")}</p>}
         {keys?.map((k) => (<div key={k.id} className="flex items-center justify-between border-b border-line px-4 py-3 text-sm last:border-0">
           <div><span className="text-fg">{k.name}</span> <code className="text-xs text-mute">{k.prefix}…</code><div className="text-xs text-mute">{t("Last used:")} {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : t("never")}</div></div>
-          <Button variant="danger" onClick={async () => { await api(`/api/api-keys/${k.id}`, "DELETE"); reload(); }}>{t("Revoke")}</Button></div>))}
+          {(k as { scope?: string }).scope === "read" && <span className="ml-auto mr-3 text-xs text-mute">{t("Read only")}</span>}<Button variant="danger" onClick={async () => { await api(`/api/api-keys/${k.id}`, "DELETE"); reload(); }}>{t("Revoke")}</Button></div>))}
       </Card>
       <Card className="mt-3 p-4"><div className="mb-2 text-xs text-mute">{t("Example")}</div><code className="block overflow-x-auto whitespace-pre rounded-md bg-panel2 p-3 text-xs text-accent">{`curl -H "Authorization: Bearer bu_live_xxx" \\\n  ${typeof window !== "undefined" ? window.location.origin : ""}/api/monitors\n# Prometheus metrics: GET /api/metrics`}</code></Card>
 
       <H2>{t("Data")}</H2>
       <Card className="flex flex-wrap gap-3 p-5">
         <a href="/api/export"><Button variant="ghost" type="button"><Download className="h-4 w-4" />{t("Export config (JSON)")}</Button></a>
+        <Button variant="ghost" type="button" onClick={async () => { try { await api("/api/backup", "POST"); toast(t("Backup sent to S3")); } catch (e) { toast((e as Error).message, false); } }}>{t("Back up to S3 now")}</Button>
         <a href={`/api/reports/sla?month=${new Date().toISOString().slice(0, 7)}`}><Button variant="ghost" type="button"><Download className="h-4 w-4" />{t("SLA report (CSV, this month)")}</Button></a>
         <a href="/api/backup"><Button variant="ghost" type="button"><Download className="h-4 w-4" />{t("Download DB backup")}</Button></a>
         <Button variant="ghost" type="button" onClick={() => file.current?.click()}><Upload className="h-4 w-4" />{t("Import config")}</Button>

@@ -10,4 +10,4 @@ export const GET = withAuth(async (req: NextRequest) => {
 export const PUT = withAuth(async (req: NextRequest) => {
   const b = await body<{ monitorId?: string; slo?: unknown }>(req);
   return json(setObjective(b.monitorId ? String(b.monitorId) : null, b.slo));
-});
+}, { editor: true });

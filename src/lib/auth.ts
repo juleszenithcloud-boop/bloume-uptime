@@ -42,13 +42,17 @@ export async function getSessionUser() {
   const [u] = await db.select().from(users).where(eq(users.id, s.userId));
   return u ?? null;
 }
+export const ROLES = ["admin", "editor", "viewer"] as const;
+export const asRole = (v: unknown) => (ROLES.includes(v as (typeof ROLES)[number]) ? (v as (typeof ROLES)[number]) : "viewer");
+
+/** The key's scope ("full" or "read"), or null when it is not a valid key. */
 export async function verifyApiKey(header: string | null) {
   const raw = header?.startsWith("Bearer ") ? header.slice(7).trim() : null;
-  if (!raw || !raw.startsWith("bu_live_")) return false;
+  if (!raw || !raw.startsWith("bu_live_")) return null;
   const [k] = await db.select().from(apiKeys).where(eq(apiKeys.keyHash, sha256(raw)));
-  if (!k) return false;
+  if (!k) return null;
   await db.update(apiKeys).set({ lastUsedAt: Date.now() }).where(eq(apiKeys.id, k.id));
-  return true;
+  return k.scope === "read" ? ("read" as const) : ("full" as const);
 }
 
 const attempts = new Map<string, { n: number; reset: number }>();

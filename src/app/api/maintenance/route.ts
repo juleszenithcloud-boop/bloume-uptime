@@ -15,4 +15,4 @@ export const POST = withAuth(async (req: NextRequest) => {
   const announceHours = Math.min(168, Math.max(0, Math.floor(Number(b.announceHours) || 0)));
   const [w] = await db.insert(maintenances).values({ title: b.title.trim(), startsAt: b.startsAt, endsAt: b.endsAt, monitorIds: JSON.stringify(b.monitorIds ?? []), recurrence, announceHours }).returning();
   return json(w, 201);
-});
+}, { editor: true });

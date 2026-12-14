@@ -14,4 +14,4 @@ export const POST = withAuth(async (req: NextRequest) => {
   await db.insert(incidentUpdates).values({ incidentId: i.id, status: "investigating", message: b.message?.trim() || "We are investigating this issue." });
   void notifyIncidentSubscribers(i.id);
   return json(i, 201);
-});
+}, { editor: true });

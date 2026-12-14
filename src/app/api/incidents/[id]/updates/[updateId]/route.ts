@@ -9,4 +9,4 @@ export const PATCH = withAuth<{ id: string; updateId: string }>(async (req: Next
   if (!message) return err("Message is required");
   const [u] = await db.update(incidentUpdates).set({ message }).where(and(eq(incidentUpdates.id, updateId), eq(incidentUpdates.incidentId, id))).returning();
   return u ? json(u) : err("Not found", 404);
-});
+}, { editor: true });

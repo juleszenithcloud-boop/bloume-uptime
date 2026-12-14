@@ -9,4 +9,4 @@ export const POST = withAuth<{ id: string }>(async (_r, { params }) => {
   if (!m) return err("Not found", 404);
   if (m.type === "push") return err("Heartbeat monitors cannot be tested; send a ping to the push URL");
   return json(await checkMonitor(m));
-});
+}, { editor: true });

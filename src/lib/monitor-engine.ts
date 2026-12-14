@@ -16,6 +16,7 @@ import { HUB, quorum, saveLocation } from "./probes";
 import fs from "node:fs";
 import path from "node:path";
 import { slaPdf } from "./pdf";
+import { s3Config, s3Put } from "./s3";
 import { ackUrl, getPolicy, hasOpenAlert, openAlert, processEscalations, resolveAlerts } from "./escalation";
 import { dayKey, fmtDuration } from "./utils";
 import { allWindows, announceMaintenances, inMaintenance } from "./maintenance";
@@ -200,6 +201,8 @@ export async function maybeBackup(now = Date.now()) {
   const dir = path.join(path.dirname(path.resolve(file)), "backups");
   fs.mkdirSync(dir, { recursive: true });
   await getSqlite().backup(path.join(dir, `bloume-${today}.db`));
+  // the off-site copy is best effort: the local backup above is already done
+  if (s3Config()) await s3Put(`bloume-${today}.db`, fs.readFileSync(path.join(dir, `bloume-${today}.db`))).catch((e) => console.error("[backup] S3:", (e as Error).message));
   const keep = Math.max(1, Number(process.env.BACKUP_KEEP_DAYS) || 7);
   const old = fs.readdirSync(dir).filter((f) => /^bloume-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().slice(0, -keep);
   for (const f of old) fs.unlinkSync(path.join(dir, f));

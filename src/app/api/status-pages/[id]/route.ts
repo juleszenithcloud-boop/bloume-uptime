@@ -15,8 +15,8 @@ export const GET = withAuth<P>(async (_r, { params }) => {
 });
 export const PUT = withAuth<P>(async (req: NextRequest, { params }) => {
   try { return json(await savePage((await params).id, await body(req))); } catch (e) { return err((e as Error).message); }
-});
+}, { editor: true });
 export const DELETE = withAuth<P>(async (_r, { params }) => {
   await db.delete(statusPages).where(eq(statusPages.id, (await params).id));
   return json({ ok: true });
-});
+}, { editor: true });

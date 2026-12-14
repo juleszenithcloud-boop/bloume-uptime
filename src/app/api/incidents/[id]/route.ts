@@ -17,8 +17,8 @@ export const PATCH = withAuth<{ id: string }>(async (req: NextRequest, { params 
   await db.insert(incidentUpdates).values({ incidentId: id, status: b.status!, message: b.message?.trim() || `Status: ${b.status}` });
   void notifyIncidentSubscribers(id);
   return json(i);
-});
+}, { editor: true });
 export const DELETE = withAuth<{ id: string }>(async (_r, { params }) => {
   await db.delete(incidents).where(eq(incidents.id, (await params).id));
   return json({ ok: true });
-});
+}, { editor: true });
